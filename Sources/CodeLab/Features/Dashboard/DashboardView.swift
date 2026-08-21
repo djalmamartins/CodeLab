@@ -644,6 +644,40 @@ private struct EnvironmentStatusCard: View {
     }
 }
 
+private struct EnvironmentMissingBanner: View {
+    @EnvironmentObject private var appState: AppState
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 13) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(.orange)
+                .frame(width: 34, height: 34)
+                .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 9))
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text("XAMPP environment not detected")
+                    .font(.system(size: 13, weight: .semibold))
+                Text("CodeLab needs a valid XAMPP installation to create local domains, certificates and databases. Open Setup Assistant or select the XAMPP root manually in Settings.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Spacer()
+
+            Button {
+                appState.openSetupWizard()
+            } label: {
+                Label("Setup Assistant", systemImage: "wand.and.stars")
+            }
+            .buttonStyle(.bordered)
+        }
+        .padding(16)
+        .background(Color.orange.opacity(0.055), in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.orange.opacity(0.18)))
+    }
+}
+
 private struct QuickToolsCard: View {
     @EnvironmentObject private var appState: AppState
 

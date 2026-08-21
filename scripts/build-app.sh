@@ -5,8 +5,8 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
 APP_NAME="CodeLab"
-VERSION="0.9.18"
-BUILD="918"
+VERSION="0.9.20"
+BUILD="920"
 BUNDLE_ID="com.codelab.localdev"
 MIN_MACOS="13.0"
 

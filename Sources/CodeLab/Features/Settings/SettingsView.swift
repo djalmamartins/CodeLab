@@ -147,6 +147,44 @@ struct SettingsView: View {
                 .padding(18)
                 .codeLabCard()
 
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(spacing: 14) {
+                        CodeLabMark(size: 54)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("CodeLab").font(.title3.bold())
+                            Text(AppRelease.displayVersion)
+                                .font(.caption.monospaced())
+                                .foregroundStyle(.secondary)
+                            Text("Local development environment manager for macOS + XAMPP.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                    }
+
+                    Divider().overlay(Color.white.opacity(0.06))
+                    LabeledContent("Bundle ID", value: AppRelease.bundleIdentifier).font(.caption)
+                    LabeledContent("Minimum macOS", value: AppRelease.minimumMacOS).font(.caption)
+
+                    HStack(spacing: 10) {
+                        Button {
+                            revealApplicationSupport()
+                        } label: {
+                            Label("Application Support", systemImage: "folder")
+                        }
+                        .buttonStyle(.bordered)
+
+                        Button {
+                            copyVersion()
+                        } label: {
+                            Label("Copy Version", systemImage: "doc.on.doc")
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                }
+                .padding(18)
+                .codeLabCard()
+
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Application behavior").font(.headline)
                     Text("These values are stored with macOS UserDefaults. New projects read them when the project preview is created; existing managed projects keep their own `.codelab.json` configuration.")
@@ -245,6 +283,22 @@ struct SettingsView: View {
         if panel.runModal() == .OK, let url = panel.url {
             binding.wrappedValue = url.path
         }
+        #endif
+    }
+
+    private func revealApplicationSupport() {
+        #if canImport(AppKit)
+        let url = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/CodeLab", isDirectory: true)
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        NSWorkspace.shared.open(url)
+        #endif
+    }
+
+    private func copyVersion() {
+        #if canImport(AppKit)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(AppRelease.displayVersion, forType: .string)
         #endif
     }
 

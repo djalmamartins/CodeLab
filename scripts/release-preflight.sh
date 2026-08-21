@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-echo "CodeLab 0.9.18 Release Preflight"
+echo "CodeLab 0.9.20 Release Preflight"
 echo "================================"
 
 echo "→ Package description"
@@ -22,6 +22,10 @@ swift test
 echo "→ Brand resources"
 test -f Sources/CodeLab/Resources/Brand/codelab-logo.svg
 test -f Sources/CodeLab/Resources/Brand/codelab-mark.svg
+
+echo "→ Repository hygiene"
+grep -Eq '^dist/$' .gitignore
+grep -Eq '^\*\.dmg$' .gitignore
 
 echo "→ Deferred modules hidden from primary navigation"
 if grep -n 'primarySections' -A5 Sources/CodeLab/App/RootView.swift | grep -Eq '\.services|\.network'; then
@@ -48,11 +52,11 @@ test -f dist/CodeLab.app/Contents/Info.plist
 test -f dist/CodeLab.app/Contents/Resources/CodeLab.icns
 
 if command -v plutil >/dev/null; then
-  test "$(plutil -extract CFBundleShortVersionString raw dist/CodeLab.app/Contents/Info.plist)" = "0.9.18"
-  test "$(plutil -extract CFBundleVersion raw dist/CodeLab.app/Contents/Info.plist)" = "918"
+  test "$(plutil -extract CFBundleShortVersionString raw dist/CodeLab.app/Contents/Info.plist)" = "0.9.20"
+  test "$(plutil -extract CFBundleVersion raw dist/CodeLab.app/Contents/Info.plist)" = "920"
 fi
 
 echo
-echo "✓ CodeLab 0.9.18 preflight passed"
+echo "✓ CodeLab 0.9.20 preflight passed"
 echo "  App: $ROOT/dist/CodeLab.app"
 echo "  Next: ./scripts/build-dmg.sh"

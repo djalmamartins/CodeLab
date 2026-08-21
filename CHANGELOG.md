@@ -1,5 +1,24 @@
 # CodeLab Changelog
 
+## 0.9.20
+- Added final pre-1.0 polish and repository hygiene.
+- Added generated release artifacts to `.gitignore`.
+- Added About/version details in Settings.
+- Added XAMPP-not-detected first-use banner.
+- Added installation and uninstall/reset documentation.
+- Release preflight now checks repository hygiene.
+- Updated release metadata to 0.9.20 / build 920.
+- Feature scope remains frozen for 1.0.
+
+# CodeLab Changelog
+
+## 0.9.19
+- Replaced the CodeLab wordmark with the newly supplied official `codelab-logo.svg`.
+- Replaced the CodeLab app mark with the newly supplied official `codelab-mark.svg`.
+- The macOS `.icns` build pipeline now derives the application icon from the replacement mark.
+- Updated RC metadata to 0.9.19 / build 919.
+- Continued the 1.0 release-candidate phase without re-enabling deferred Services or Network controls.
+
 ## 0.9.18 — Preflight test fix
 - Removed stale tests that still expected the superseded ctl.sh/xamppProcessIDs runtime implementation.
 - Updated runtime tests to match the current PID-file + ownership + health-probe architecture.
