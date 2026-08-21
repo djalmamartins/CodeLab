@@ -1,0 +1,239 @@
+import Foundation
+import CodeLabCore
+
+@MainActor
+final class AppState: ObservableObject {
+    @Published var selectedSection: SidebarSection = .dashboard
+    @Published var environmentReport: EnvironmentReport = .empty
+    @Published var projects: [LocalProject] = []
+    @Published var isScanning = false
+    @Published var searchText = ""
+    @Published var isCreatingProject = false
+    @Published var projectCreationStep: ProjectCreationStep?
+    @Published var projectCreationMessage: String?
+    @Published var projectCreationIsError = false
+
+    let environmentScanner: EnvironmentScanning
+    let projectEngine = ProjectEngine()
+    let projectAdoption = ProjectAdoption()
+    let runtimeManager = RuntimeManager()
+    let doctorService = ProjectDoctorService()
+    let certificateInspector = CertificateInspector()
+    let runtimeLogReader = RuntimeLogReader()
+    @Published var adoptingProjectID: UUID?
+    @Published var adoptionMessage: String?
+    @Published var serviceActionMessage: String?
+    @Published var isRestartingXAMPP = false
+    @Published var gitActionProjectID: UUID?
+    @Published var runtimeStatuses: [RuntimeServiceStatus] = []
+    @Published var runtimeActionService: RuntimeService?
+    @Published var doctorReport: ProjectDoctorReport?
+    @Published var doctorProjectID: UUID?
+    @Published var certificateEnvironment = CertificateEnvironmentStatus(mkcertInstalled: false, caRoot: nil, rootCAExists: false)
+    @Published var projectCertificates: [ProjectCertificateStatus] = []
+    @Published var runtimeLogs = RuntimeLogSnapshot(apache: "", mariaDB: "")
+
+    init(environmentScanner: EnvironmentScanning = EnvironmentScanner()) {
+        self.environmentScanner = environmentScanner
+    }
+
+    var projectsRoot: String {
+        if let xampp = environmentReport.xamppRoot ?? XAMPPDetector.detectRoot() {
+            return "\(xampp)/htdocs"
+        }
+        return FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Sites").path
+    }
+
+    func createProject(_ project: LocalProject) async -> Bool {
+        guard !isCreatingProject else { return false }
+        isCreatingProject = true
+        projectCreationMessage = nil
+        projectCreationIsError = false
+        defer { isCreatingProject = false }
+
+        do {
+            let result = try await projectEngine.create(
+                project: project,
+                xamppRoot: environmentReport.xamppRoot
+            ) { [weak self] step in
+                await MainActor.run {
+                    self?.projectCreationStep = step
+                    self?.projectCreationMessage = step.rawValue + "…"
+                }
+            }
+            await refreshEnvironment()
+            projectCreationStep = .complete
+            if result.warnings.isEmpty {
+                projectCreationMessage = "Project created: https://\(project.domain)"
+            } else {
+                projectCreationMessage = "Project created with warnings: " + result.warnings.joined(separator: " | ")
+            }
+            return true
+        } catch {
+            projectCreationIsError = true
+            projectCreationMessage = error.localizedDescription
+            return false
+        }
+    }
+
+
+
+    func restartXAMPP() async {
+        guard !isRestartingXAMPP else { return }
+        isRestartingXAMPP = true
+        serviceActionMessage = "Restarting Apache and MariaDB…"
+        defer { isRestartingXAMPP = false }
+
+        do {
+            try await runtimeManager.restart(.apache, xamppRoot: environmentReport.xamppRoot)
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            try await runtimeManager.restart(.mariaDB, xamppRoot: environmentReport.xamppRoot)
+            try? await Task.sleep(nanoseconds: 700_000_000)
+            await refreshRuntimeStatuses()
+
+            let apache = runtimeStatuses.first { $0.service == .apache }?.running == true
+            let maria = runtimeStatuses.first { $0.service == .mariaDB }?.running == true
+            serviceActionMessage = "Web stack: Apache \(apache ? "running" : "stopped"), MariaDB \(maria ? "running" : "stopped")."
+        } catch {
+            serviceActionMessage = "Web stack restart failed: \(error.localizedDescription)"
+            await refreshRuntimeStatuses()
+        }
+    }
+
+    func initializeGit(_ project: LocalProject) async {
+        guard gitActionProjectID == nil else { return }
+        gitActionProjectID = project.id
+        serviceActionMessage = "Preparing Git for \(project.name)…"
+        defer { gitActionProjectID = nil }
+        do {
+            try await projectEngine.initializeGitAndCommit(project: project)
+            serviceActionMessage = "Git repository ready for \(project.name)."
+            refreshProjects()
+        } catch {
+            serviceActionMessage = "Git: \(error.localizedDescription)"
+        }
+    }
+
+
+
+    func refreshCertificates() async {
+        certificateEnvironment = await certificateInspector.environment()
+        var values: [ProjectCertificateStatus] = []
+        for project in projects {
+            values.append(await certificateInspector.project(project))
+        }
+        projectCertificates = values
+    }
+
+    func refreshLogs() async {
+        runtimeLogs = await runtimeLogReader.read(xamppRoot: environmentReport.xamppRoot)
+    }
+
+    func refreshRuntimeStatuses() async {
+        runtimeStatuses = await runtimeManager.allStatuses(xamppRoot: environmentReport.xamppRoot)
+        certificateEnvironment = await certificateInspector.environment()
+        var certificateValues: [ProjectCertificateStatus] = []
+        for project in projects {
+            certificateValues.append(await certificateInspector.project(project))
+        }
+        projectCertificates = certificateValues
+    }
+
+    func controlRuntime(_ service: RuntimeService, action: String) async {
+        guard runtimeActionService == nil else { return }
+        runtimeActionService = service
+        serviceActionMessage = "\(action.capitalized) \(service.rawValue)…"
+        defer { runtimeActionService = nil }
+
+        do {
+            switch action {
+            case "start":
+                try await runtimeManager.start(service, xamppRoot: environmentReport.xamppRoot)
+            case "stop":
+                try await runtimeManager.stop(service, xamppRoot: environmentReport.xamppRoot)
+            default:
+                try await runtimeManager.restart(service, xamppRoot: environmentReport.xamppRoot)
+            }
+            try? await Task.sleep(nanoseconds: 700_000_000)
+            await refreshRuntimeStatuses()
+            if let status = runtimeStatuses.first(where: { $0.service == service }) {
+                serviceActionMessage = "\(service.rawValue): \(status.running ? "running" : "stopped")."
+            }
+        } catch {
+            serviceActionMessage = "\(service.rawValue): \(error.localizedDescription)"
+            await refreshRuntimeStatuses()
+        }
+    }
+
+    func runDoctor(_ project: LocalProject) async {
+        guard doctorProjectID == nil else { return }
+        doctorProjectID = project.id
+        doctorReport = nil
+        defer { doctorProjectID = nil }
+        doctorReport = await doctorService.inspect(project: project, xamppRoot: environmentReport.xamppRoot)
+    }
+
+    func refreshProjects() {
+        projects = ProjectDiscovery.discover(in: projectsRoot)
+    }
+
+    func adoptProject(_ project: LocalProject) async {
+        guard adoptingProjectID == nil else { return }
+        adoptingProjectID = project.id
+        adoptionMessage = nil
+        defer { adoptingProjectID = nil }
+        do {
+            let result = try await projectEngine.integrate(
+                project: project,
+                xamppRoot: environmentReport.xamppRoot
+            )
+            refreshProjects()
+            if result.warnings.isEmpty {
+                adoptionMessage = "\(project.name) is now managed by CodeLab: .lab, HTTPS, database, Apache and Git were checked/configured."
+            } else {
+                adoptionMessage = "\(project.name) was integrated with warnings: " + result.warnings.joined(separator: " | ")
+            }
+        } catch {
+            adoptionMessage = "Could not integrate \(project.name): \(error.localizedDescription)"
+        }
+    }
+
+    func refreshEnvironment() async {
+        guard !isScanning else { return }
+        isScanning = true
+        defer { isScanning = false }
+        environmentReport = await environmentScanner.scan()
+        projects = ProjectDiscovery.discover(in: projectsRoot)
+        runtimeStatuses = await runtimeManager.allStatuses(xamppRoot: environmentReport.xamppRoot)
+    }
+}
+
+enum SidebarSection: String, CaseIterable, Identifiable {
+    case dashboard = "Dashboard"
+    case projects = "Projects"
+    case databases = "Databases"
+    case services = "Services"
+    case certificates = "Certificates SSL"
+    case templates = "Templates"
+    case logs = "Logs"
+    case terminal = "Terminal"
+    case vscode = "VS Code"
+    case settings = "Settings"
+
+    var id: String { rawValue }
+
+    var symbol: String {
+        switch self {
+        case .dashboard: "house.fill"
+        case .projects: "folder"
+        case .databases: "cylinder.split.1x2"
+        case .services: "server.rack"
+        case .certificates: "checkmark.shield"
+        case .templates: "shippingbox"
+        case .logs: "doc.text"
+        case .terminal: "terminal"
+        case .vscode: "chevron.left.forwardslash.chevron.right"
+        case .settings: "gearshape"
+        }
+    }
+}
