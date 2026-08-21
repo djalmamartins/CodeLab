@@ -16,7 +16,10 @@ let package = Package(
         .executableTarget(
             name: "CodeLab",
             dependencies: ["CodeLabCore"],
-            path: "Sources/CodeLab"
+            path: "Sources/CodeLab",
+            resources: [
+                .process("Resources")
+            ]
         ),
         .testTarget(
             name: "CodeLabTests",

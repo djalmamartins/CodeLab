@@ -21,6 +21,7 @@ final class AppState: ObservableObject {
     let certificateInspector = CertificateInspector()
     let runtimeLogReader = RuntimeLogReader()
     let databaseManager = DatabaseManager()
+    let gitManager = GitManager()
     @Published var adoptingProjectID: UUID?
     @Published var adoptionMessage: String?
     @Published var serviceActionMessage: String?
@@ -37,6 +38,9 @@ final class AppState: ObservableObject {
     @Published var databaseMessage: String?
     @Published var selectedTemplate: ProjectTemplateKind = .php
     @Published var selectedProjectForTools: LocalProject?
+    @Published var gitStatuses: [String: GitRepositoryStatus] = [:]
+    @Published var gitMessage: String?
+    @Published var gitWorkingProjectID: UUID?
 
     init(environmentScanner: EnvironmentScanning = EnvironmentScanner()) {
         self.environmentScanner = environmentScanner
@@ -48,12 +52,7 @@ final class AppState: ObservableObject {
         }
         return FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Sites").path
     }
-    
-    private func updateProjectCreationProgress(_ step: ProjectCreationStep) {
-        projectCreationStep = step
-        projectCreationMessage = step.rawValue + "…"
-    }
-    
+
     func createProject(_ project: LocalProject, template: ProjectTemplateKind? = nil) async -> Bool {
         guard !isCreatingProject else { return false }
         isCreatingProject = true
@@ -64,9 +63,13 @@ final class AppState: ObservableObject {
         do {
             let result = try await projectEngine.create(
                 project: project,
+                template: template ?? selectedTemplate,
                 xamppRoot: environmentReport.xamppRoot
-            ) { step in
-                await self.updateProjectCreationProgress(step)
+            ) { [weak self] step in
+                await MainActor.run {
+                    self?.projectCreationStep = step
+                    self?.projectCreationMessage = step.rawValue + "…"
+                }
             }
             await refreshEnvironment()
             projectCreationStep = .complete
@@ -127,6 +130,88 @@ final class AppState: ObservableObject {
 
 
 
+
+
+    func refreshGit(_ project: LocalProject) async {
+        do {
+            let status = try await gitManager.status(path: project.rootPath)
+            gitStatuses[project.rootPath] = status
+            gitMessage = nil
+        } catch {
+            gitMessage = error.localizedDescription
+        }
+    }
+
+    func refreshAllGit() async {
+        for project in projects {
+            await refreshGit(project)
+        }
+    }
+
+    func gitCommit(_ project: LocalProject, message: String) async {
+        guard gitWorkingProjectID == nil else { return }
+        gitWorkingProjectID = project.id
+        defer { gitWorkingProjectID = nil }
+        do {
+            try await gitManager.commit(path: project.rootPath, message: message)
+            gitMessage = "Commit created in \(project.name)."
+            await refreshGit(project)
+        } catch {
+            gitMessage = error.localizedDescription
+        }
+    }
+
+    func gitSetRemote(_ project: LocalProject, url: String) async {
+        guard gitWorkingProjectID == nil else { return }
+        gitWorkingProjectID = project.id
+        defer { gitWorkingProjectID = nil }
+        do {
+            try await gitManager.setRemote(path: project.rootPath, url: url)
+            gitMessage = "origin configured for \(project.name)."
+            await refreshGit(project)
+        } catch {
+            gitMessage = error.localizedDescription
+        }
+    }
+
+    func gitPull(_ project: LocalProject) async {
+        guard gitWorkingProjectID == nil else { return }
+        gitWorkingProjectID = project.id
+        defer { gitWorkingProjectID = nil }
+        do {
+            try await gitManager.pull(path: project.rootPath)
+            gitMessage = "Pull completed for \(project.name)."
+            await refreshGit(project)
+        } catch {
+            gitMessage = error.localizedDescription
+        }
+    }
+
+    func gitPush(_ project: LocalProject) async {
+        guard gitWorkingProjectID == nil else { return }
+        gitWorkingProjectID = project.id
+        defer { gitWorkingProjectID = nil }
+        do {
+            try await gitManager.push(path: project.rootPath)
+            gitMessage = "Push completed for \(project.name)."
+            await refreshGit(project)
+        } catch {
+            gitMessage = error.localizedDescription
+        }
+    }
+
+    func gitFetch(_ project: LocalProject) async {
+        guard gitWorkingProjectID == nil else { return }
+        gitWorkingProjectID = project.id
+        defer { gitWorkingProjectID = nil }
+        do {
+            try await gitManager.fetch(path: project.rootPath)
+            gitMessage = "Fetch completed for \(project.name)."
+            await refreshGit(project)
+        } catch {
+            gitMessage = error.localizedDescription
+        }
+    }
 
     func refreshDatabases() async {
         do {
@@ -290,6 +375,7 @@ enum SidebarSection: String, CaseIterable, Identifiable {
     case services = "Services"
     case certificates = "Certificates SSL"
     case templates = "Templates"
+    case git = "Git"
     case logs = "Logs"
     case terminal = "Terminal"
     case vscode = "VS Code"
@@ -305,6 +391,7 @@ enum SidebarSection: String, CaseIterable, Identifiable {
         case .services: "server.rack"
         case .certificates: "checkmark.shield"
         case .templates: "shippingbox"
+        case .git: "point.3.connected.trianglepath.dotted"
         case .logs: "doc.text"
         case .terminal: "terminal"
         case .vscode: "chevron.left.forwardslash.chevron.right"

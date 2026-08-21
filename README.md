@@ -1,4 +1,4 @@
-# CodeLab 0.6.0
+# CodeLab 0.7.0
 
 **Local Development Environment for macOS** built with Swift and SwiftUI.
 
@@ -234,3 +234,31 @@ Templates define starter project structure; they do not download external framew
 
 ### Terminal and VS Code
 The corresponding sidebar modules now list detected projects and open the selected project directly in Terminal or Visual Studio Code.
+
+
+## Git & Official Brand Assets — 0.7.0
+
+### Official SVG brand
+The temporary SwiftUI-drawn CodeLab mark was removed. The application now packages and renders the official SVG assets:
+
+- `codelab-mark.svg`
+- `codelab-logo.svg`
+- `codelab-logo-mono.svg`
+
+Swift Package Manager processes `Sources/CodeLab/Resources`, and the Design System loads the SVG files from `Bundle.module`.
+
+### Git module
+CodeLab now includes a dedicated Git screen for each detected project:
+
+- repository detection;
+- current branch;
+- working-tree changes;
+- last commit;
+- ahead/behind counters when an upstream exists;
+- configure/update `origin`;
+- commit all current changes;
+- fetch;
+- pull with fast-forward only;
+- push and first upstream setup.
+
+Authentication remains delegated to the user's normal Git/SSH configuration. CodeLab does not store GitHub/GitLab passwords or tokens.

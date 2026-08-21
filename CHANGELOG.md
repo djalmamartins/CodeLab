@@ -1,5 +1,14 @@
 # CodeLab Changelog
 
+## 0.7.0
+- Replaced the provisional SwiftUI-drawn logo with the official CodeLab SVG brand assets.
+- Added SwiftPM resource packaging for CodeLab brand assets.
+- Added dedicated Git module with repository status, branch, changes, last commit and ahead/behind state.
+- Added Git commit, remote origin, fetch, pull and push actions.
+- Git credentials remain managed by the user's existing Git/SSH configuration.
+- Removed the unreachable default branch from the main sidebar switch.
+- Updated visible version to 0.7.0.
+
 ## 0.6.0
 - Added functional MariaDB database manager.
 - Added create/delete/import/export SQL and phpMyAdmin access.
