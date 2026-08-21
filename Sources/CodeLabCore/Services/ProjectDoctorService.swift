@@ -58,9 +58,26 @@ public actor ProjectDoctorService {
         let key = certRoot.appendingPathComponent("\(project.domain)-key.pem").path
         let certExists = fm.fileExists(atPath: cert) && fm.fileExists(atPath: key)
         checks.append(.init(
-            name: "Local certificate",
+            name: "Certificate files",
             status: certExists ? .passed : .failed,
             detail: certExists ? "Certificate and key found." : "CodeLab certificate/key missing."
+        ))
+
+        let certTrusted = certExists && commandSucceeds(
+            "/usr/bin/security",
+            [
+                "verify-cert",
+                "-c", cert,
+                "-p", "ssl",
+                "-s", project.primaryDomain
+            ]
+        )
+        checks.append(.init(
+            name: "Certificate trust",
+            status: certTrusted ? .passed : .failed,
+            detail: certTrusted
+                ? "macOS trusts the certificate for \(project.primaryDomain)."
+                : "Certificate exists but is not trusted for \(project.primaryDomain). Repair can reinstall the mkcert CA."
         ))
 
         if let xampp = xamppRoot ?? XAMPPDetector.detectRoot() {
@@ -109,6 +126,32 @@ public actor ProjectDoctorService {
             detail: https ? "Trusted HTTPS request succeeded." : "HTTPS request failed. Check CA, certificate, VirtualHost and Apache."
         ))
 
+        let developmentDirectories = publishedDevelopmentDirectories(project)
+        if !developmentDirectories.isEmpty {
+            let failedDirectories = developmentDirectories.filter { directory in
+                !commandSucceeds(
+                    "/usr/bin/curl",
+                    [
+                        "--silent",
+                        "--show-error",
+                        "--fail",
+                        "--max-time", "5",
+                        "--resolve", "\(project.primaryDomain):443:127.0.0.1",
+                        "https://\(project.primaryDomain)/\(directory)/",
+                        "--output", "/dev/null"
+                    ]
+                )
+            }
+
+            checks.append(.init(
+                name: "Project folders",
+                status: failedDirectories.isEmpty ? .passed : .failed,
+                detail: failedDirectories.isEmpty
+                    ? "Published root folders are reachable: " + developmentDirectories.joined(separator: ", ")
+                    : "These project-root folders are not reachable: " + failedDirectories.joined(separator: ", ") + ". Repair can rebuild the VirtualHost aliases."
+            ))
+        }
+
         if project.networkEnabled, let port = project.networkPort {
             let networkManager = NetworkManager()
             let network = await networkManager.inspect()
@@ -156,6 +199,64 @@ public actor ProjectDoctorService {
         }
 
         return ProjectDoctorReport(project: project, checks: checks)
+    }
+
+    private func publishedDevelopmentDirectories(
+        _ project: LocalProject
+    ) -> [String] {
+        guard project.documentRoot != "." else { return [] }
+
+        let fm = FileManager.default
+        let root = URL(fileURLWithPath: project.rootPath, isDirectory: true)
+
+        let privateDirectories: Set<String> = [
+            project.documentRoot.lowercased(),
+            "vendor",
+            "node_modules",
+            "storage",
+            "cache",
+            "tmp",
+            "temp",
+            "logs",
+            "log",
+            "database",
+            "databases",
+            "config",
+            "configuration",
+            "private",
+            "secrets",
+            "tests",
+            "test"
+        ]
+
+        guard let values = try? fm.contentsOfDirectory(
+            at: root,
+            includingPropertiesForKeys: [.isDirectoryKey, .isHiddenKey],
+            options: [.skipsHiddenFiles]
+        ) else {
+            return []
+        }
+
+        return values.compactMap { url -> String? in
+            guard let info = try? url.resourceValues(
+                forKeys: [.isDirectoryKey, .isHiddenKey]
+            ),
+            info.isDirectory == true,
+            info.isHidden != true else {
+                return nil
+            }
+
+            let name = url.lastPathComponent
+            guard !name.hasPrefix("."),
+                  !privateDirectories.contains(name.lowercased()) else {
+                return nil
+            }
+
+            return name
+        }
+        .sorted {
+            $0.localizedCaseInsensitiveCompare($1) == .orderedAscending
+        }
     }
 
     private func databaseExists(name: String, xamppRoot: String) -> Bool {

@@ -368,17 +368,172 @@ public actor ProjectEngine {
     }
 
     private func generateCertificate(project: LocalProject) throws {
-        guard let mkcert = executable(named: "mkcert") else { throw ProjectEngineError.toolMissing("mkcert") }
+        guard let mkcert = executable(named: "mkcert") else {
+            throw ProjectEngineError.toolMissing("mkcert")
+        }
+
         let fm = FileManager.default
         let support = fm.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Application Support/CodeLab/Certificates/\(project.name)", isDirectory: true)
-        try fm.createDirectory(at: support, withIntermediateDirectories: true)
-        let cert = support.appendingPathComponent("\(project.domain).pem").path
-        let key = support.appendingPathComponent("\(project.domain)-key.pem").path
+            .appendingPathComponent(
+                "Library/Application Support/CodeLab/Certificates/\(project.name)",
+                isDirectory: true
+            )
+
+        try fm.createDirectory(
+            at: support,
+            withIntermediateDirectories: true
+        )
+
+        // mkcert can generate a certificate even when its local CA has never
+        // been trusted by macOS. Ensure the CA is installed before generating
+        // project certificates. We preserve the logged-in user's HOME/CAROOT
+        // while granting only the trust-store operation administrator rights.
+        let userHome = fm.homeDirectoryForCurrentUser.path
+        let caRoot = try mkcertCARoot(
+            executable: mkcert
+        )
+
+        let trustScript = """
+        export HOME=\(shellQuote(userHome))
+        export CAROOT=\(shellQuote(caRoot))
+        \(shellQuote(mkcert)) -install
+        """
+
+        try runWithAdministratorPrivileges(
+            script: trustScript
+        )
+
+        let cert = support
+            .appendingPathComponent("\(project.domain).pem")
+            .path
+        let key = support
+            .appendingPathComponent("\(project.domain)-key.pem")
+            .path
+
         _ = try run(
             executable: mkcert,
-            arguments: ["-cert-file", cert, "-key-file", key, project.domain, project.primaryDomain, "*.\(project.domain)"]
+            arguments: [
+                "-cert-file", cert,
+                "-key-file", key,
+                project.domain,
+                project.primaryDomain,
+                "*.\(project.domain)"
+            ],
+            environment: [
+                "HOME": userHome,
+                "CAROOT": caRoot
+            ]
         )
+
+        guard fm.fileExists(atPath: cert),
+              fm.fileExists(atPath: key) else {
+            throw ProjectEngineError.fileOperationFailed(
+                "mkcert completed without creating the certificate/key."
+            )
+        }
+    }
+
+    private func mkcertCARoot(executable mkcert: String) throws -> String {
+        let result = try run(
+            executable: mkcert,
+            arguments: ["-CAROOT"]
+        )
+
+        let value = result
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+
+        guard !value.isEmpty else {
+            throw ProjectEngineError.commandFailed(
+                "mkcert did not return its CA root."
+            )
+        }
+
+        return value
+    }
+
+    private func developmentAliasBlock(
+        project: LocalProject,
+        documentRoot: String
+    ) -> String {
+        // When an application serves from /public, developers can still have
+        // real browser-facing demo/docs/example folders at project root.
+        // CodeLab exposes only top-level directories that are not known private
+        // application/runtime directories. Hidden directories are never exposed.
+        guard project.documentRoot != "." else { return "" }
+
+        let fm = FileManager.default
+        let root = URL(fileURLWithPath: project.rootPath, isDirectory: true)
+
+        let privateDirectories: Set<String> = [
+            project.documentRoot.lowercased(),
+            "vendor",
+            "node_modules",
+            "storage",
+            "cache",
+            "tmp",
+            "temp",
+            "logs",
+            "log",
+            "database",
+            "databases",
+            "config",
+            "configuration",
+            "private",
+            "secrets",
+            "tests",
+            "test"
+        ]
+
+        guard let children = try? fm.contentsOfDirectory(
+            at: root,
+            includingPropertiesForKeys: [.isDirectoryKey, .isHiddenKey],
+            options: [.skipsHiddenFiles]
+        ) else {
+            return ""
+        }
+
+        let directories = children.compactMap { url -> URL? in
+            guard let values = try? url.resourceValues(
+                forKeys: [.isDirectoryKey, .isHiddenKey]
+            ),
+            values.isDirectory == true,
+            values.isHidden != true else {
+                return nil
+            }
+
+            let name = url.lastPathComponent
+            guard !name.hasPrefix("."),
+                  !privateDirectories.contains(name.lowercased()) else {
+                return nil
+            }
+
+            return url
+        }
+        .sorted {
+            $0.lastPathComponent.localizedCaseInsensitiveCompare(
+                $1.lastPathComponent
+            ) == .orderedAscending
+        }
+
+        guard !directories.isEmpty else { return "" }
+
+        return directories.map { directory in
+            let name = directory.lastPathComponent
+            let path = directory.path
+
+            return """
+                # CodeLab project-root development alias
+                Alias "/\(name)" "\(path)"
+                <Directory "\(path)">
+                    Options Indexes FollowSymLinks
+                    AllowOverride All
+                    Require all granted
+                    DirectoryIndex index.php index.html index.htm
+                </Directory>
+            """
+        }
+        .joined(separator: "\\n")
+        + "\\n"
     }
 
     private func configureApache(project: LocalProject, xamppRoot: String) throws {
@@ -391,6 +546,10 @@ public actor ProjectEngine {
 
         let aliases = project.subdomainHosts
         let aliasLine = aliases.isEmpty ? "" : "    ServerAlias " + aliases.joined(separator: " ") + "\n"
+        let projectRootAliases = developmentAliasBlock(
+            project: project,
+            documentRoot: docRoot
+        )
 
         let lanBlock: String
         if project.networkEnabled, let port = project.networkPort {
@@ -463,6 +622,7 @@ public actor ProjectEngine {
                 DirectoryIndex index.php index.html index.htm
             </Directory>
 
+        \(projectRootAliases)
             ErrorLog \"logs/codelab-\(project.name)-error.log\"
             CustomLog \"logs/codelab-\(project.name)-access.log\" combined
         </VirtualHost>
@@ -477,7 +637,6 @@ public actor ProjectEngine {
         let codeLabDir = "\(xamppRoot)/etc/extra/codelab"
         let destination = "\(codeLabDir)/\(project.name).conf"
         let apachectl = "\(xamppRoot)/bin/apachectl"
-        let xampp = "\(xamppRoot)/xampp"
         let includeLine = "Include \"etc/extra/codelab/*.conf\""
 
         let privilegedScript = """
@@ -493,7 +652,13 @@ public actor ProjectEngine {
           rm -f \(shellQuote(destination))
           exit 42
         fi
-        \(shellQuote(xampp)) restartapache
+
+        # Reload VirtualHosts without bouncing the whole XAMPP stack.
+        # If Apache is currently stopped, keep the valid config in place and
+        # let the next normal Apache start load it.
+        if /usr/bin/pgrep -f \(shellQuote(xamppRoot + "/bin/httpd")) >/dev/null 2>&1; then
+          \(shellQuote(apachectl)) -k graceful
+        fi
         """
 
         defer { try? fm.removeItem(at: temp) }
@@ -604,14 +769,21 @@ public actor ProjectEngine {
         if !fm.fileExists(atPath: htaccessPath) {
             do {
                 let htaccess = """
-                Options -Indexes
+                DirectoryIndex index.php index.html index.htm
+
+                <IfModule mod_negotiation.c>
+                    Options -MultiViews
+                </IfModule>
 
                 <IfModule mod_rewrite.c>
                     RewriteEngine On
-                    RewriteCond %{REQUEST_FILENAME} !-f
-                    RewriteCond %{REQUEST_FILENAME} !-d
+
+                    RewriteCond %{REQUEST_FILENAME} -f [OR]
+                    RewriteCond %{REQUEST_FILENAME} -d
+                    RewriteRule ^ - [L]
+
                     RewriteCond %{DOCUMENT_ROOT}/index.php -f
-                    RewriteRule ^ index.php [L,QSA]
+                    RewriteRule ^ index.php [QSA,L]
                 </IfModule>
                 """
                 try htaccess.write(toFile: htaccessPath, atomically: true, encoding: .utf8)
@@ -650,18 +822,17 @@ public actor ProjectEngine {
         }
 
         if updated.httpsEnabled {
-            let certDir = fm.homeDirectoryForCurrentUser
-                .appendingPathComponent("Library/Application Support/CodeLab/Certificates/\(updated.name)")
-            let cert = certDir.appendingPathComponent("\(updated.domain).pem").path
-            let key = certDir.appendingPathComponent("\(updated.domain)-key.pem").path
-
-            if !fm.fileExists(atPath: cert) || !fm.fileExists(atPath: key) {
-                do {
-                    try generateCertificate(project: updated)
-                    record("HTTPS certificate", "Generated missing mkcert certificate/key.")
-                } catch {
-                    record("HTTPS certificate", error.localizedDescription, false)
-                }
+            do {
+                // Repair always re-validates the mkcert trust chain and
+                // regenerates the project certificate. This fixes the common
+                // state where PEM files exist but macOS never trusted the CA.
+                try generateCertificate(project: updated)
+                record(
+                    "HTTPS certificate",
+                    "Reinstalled/confirmed the mkcert CA and regenerated the project certificate."
+                )
+            } catch {
+                record("HTTPS certificate", error.localizedDescription, false)
             }
         }
 
@@ -790,18 +961,21 @@ public actor ProjectEngine {
         var updated = project
         updated.subdomains = LocalProject.normalizedSubdomains(subdomains)
 
-        // The wildcard certificate already covers all first-level subdomains.
-        // Regenerate only if the certificate is missing.
-        let fm = FileManager.default
-        let certDir = fm.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Application Support/CodeLab/Certificates/\(updated.name)")
-        let cert = certDir.appendingPathComponent("\(updated.domain).pem").path
-        let key = certDir.appendingPathComponent("\(updated.domain)-key.pem").path
-        if !fm.fileExists(atPath: cert) || !fm.fileExists(atPath: key) {
-            try generateCertificate(project: updated)
-        }
+        // Domain changes also re-confirm mkcert trust. The wildcard
+        // certificate covers every first-level subdomain, but older projects
+        // may have PEM files created before the CA was installed in macOS.
+        try generateCertificate(project: updated)
 
-        try configureApache(project: updated, xamppRoot: root)
+        try configureApache(
+            project: updated,
+            xamppRoot: root
+        )
+
+        // Do not report success until every configured host can complete a
+        // local HTTPS connection through the newly-loaded Apache VirtualHost.
+        try validateLocalHosts(
+            project: updated
+        )
 
         let metadata = CodeLabProjectMetadata(project: updated)
         let encoder = JSONEncoder()
@@ -832,6 +1006,26 @@ public actor ProjectEngine {
         }
         try generateCertificate(project: project)
         try configureApache(project: project, xamppRoot: root)
+    }
+
+    private func validateLocalHosts(
+        project: LocalProject
+    ) throws {
+        let hosts = [project.primaryDomain] + project.subdomainHosts
+
+        for host in hosts {
+            _ = try run(
+                executable: "/usr/bin/curl",
+                arguments: [
+                    "--silent",
+                    "--show-error",
+                    "--max-time", "6",
+                    "--resolve", "\(host):443:127.0.0.1",
+                    "https://\(host)/",
+                    "--output", "/dev/null"
+                ]
+            )
+        }
     }
 
     private func localDNSResolves(_ hostname: String) -> Bool {
@@ -905,11 +1099,22 @@ public actor ProjectEngine {
     }
 
     @discardableResult
-    private func run(executable: String, arguments: [String], cwd: String? = nil) throws -> String {
+    private func run(
+        executable: String,
+        arguments: [String],
+        cwd: String? = nil,
+        environment: [String: String]? = nil
+    ) throws -> String {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = arguments
         if let cwd { process.currentDirectoryURL = URL(fileURLWithPath: cwd) }
+        if let environment {
+            process.environment = ProcessInfo.processInfo.environment.merging(
+                environment,
+                uniquingKeysWith: { _, new in new }
+            )
+        }
         let pipe = Pipe()
         process.standardOutput = pipe
         process.standardError = pipe

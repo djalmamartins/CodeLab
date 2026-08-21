@@ -30,6 +30,8 @@ final class AppState: ObservableObject {
     @Published var isRestartingXAMPP = false
     @Published var gitActionProjectID: UUID?
     @Published var runtimeStatuses: [RuntimeServiceStatus] = []
+    @Published var runtimeLastUpdatedAt = Date()
+    @Published var isLiveMonitoring = false
     @Published var runtimeActionService: RuntimeService?
     @Published var doctorReport: ProjectDoctorReport?
     @Published var doctorReports: [String: ProjectDoctorReport] = [:]
@@ -193,8 +195,11 @@ final class AppState: ObservableObject {
                 subdomains: subdomains,
                 xamppRoot: effectiveXAMPPRoot
             )
-            domainMessage = "\(updated.primaryDomain) configured with \(updated.subdomains.count) subdomain(s)."
+            domainMessage = updated.subdomains.isEmpty
+                ? "\(updated.primaryDomain) configured."
+                : "\(updated.primaryDomain) + \(updated.subdomains.count) subdomain(s) validated and ready."
             refreshProjects()
+            await refreshRuntimeStatuses()
         } catch {
             domainMessage = error.localizedDescription
         }
@@ -504,13 +509,41 @@ final class AppState: ObservableObject {
     }
 
     func refreshRuntimeStatuses() async {
-        runtimeStatuses = await runtimeManager.allStatuses(xamppRoot: effectiveXAMPPRoot)
+        await refreshRuntimeServiceStatusOnly()
+
         certificateEnvironment = await certificateInspector.environment()
         var certificateValues: [ProjectCertificateStatus] = []
         for project in projects {
-            certificateValues.append(await certificateInspector.project(project))
+            certificateValues.append(
+                await certificateInspector.project(project)
+            )
         }
         projectCertificates = certificateValues
+    }
+
+    private func refreshRuntimeServiceStatusOnly() async {
+        runtimeStatuses = await runtimeManager.allStatuses(
+            xamppRoot: effectiveXAMPPRoot
+        )
+        runtimeLastUpdatedAt = Date()
+    }
+
+    func runLiveEnvironmentMonitor() async {
+        guard !isLiveMonitoring else { return }
+        isLiveMonitoring = true
+        defer { isLiveMonitoring = false }
+
+        while !Task.isCancelled {
+            await refreshRuntimeServiceStatusOnly()
+
+            do {
+                try await Task.sleep(
+                    nanoseconds: 2_000_000_000
+                )
+            } catch {
+                return
+            }
+        }
     }
 
     func controlRuntime(_ service: RuntimeService, action: String) async {
@@ -531,7 +564,24 @@ final class AppState: ObservableObject {
             try? await Task.sleep(nanoseconds: 700_000_000)
             await refreshRuntimeStatuses()
             if let status = runtimeStatuses.first(where: { $0.service == service }) {
-                serviceActionMessage = "\(service.rawValue): \(status.running ? "running" : "stopped")."
+                let expectedRunning = action != "stop"
+                let reachedExpectedState = status.running == expectedRunning
+
+                if status.hasConflict {
+                    let ports = status.conflictingPorts
+                        .map { ":\($0.port) \($0.processName ?? "occupied")" }
+                        .joined(separator: " • ")
+
+                    serviceActionMessage =
+                        "\(service.rawValue) XAMPP: \(status.running ? "running" : "stopped"). "
+                        + "Port conflict: \(ports)."
+                } else if reachedExpectedState {
+                    serviceActionMessage =
+                        "\(service.rawValue) XAMPP is now \(status.running ? "running" : "stopped")."
+                } else {
+                    serviceActionMessage =
+                        "\(service.rawValue) did not reach the requested state. Refresh Services and check the XAMPP log."
+                }
             }
         } catch {
             serviceActionMessage = "\(service.rawValue): \(error.localizedDescription)"

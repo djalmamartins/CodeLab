@@ -29,7 +29,8 @@ private struct CodeLabSVGAsset: View {
             fallback
             #endif
         }
-        .frame(width: width, height: height)
+        .aspectRatio(contentMode: .fit)
+        .frame(width: width, height: height, alignment: .leading)
     }
 
     private var fallback: some View {
@@ -58,8 +59,8 @@ struct CodeLabWordmark: View {
     var body: some View {
         CodeLabSVGAsset(
             asset: .logo,
-            width: compact ? 146 : 170,
-            height: compact ? 38 : 50
+            width: compact ? 168 : 196,
+            height: nil
         )
         .accessibilityLabel("CodeLab Local Development Environment")
     }

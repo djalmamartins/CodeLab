@@ -25,7 +25,12 @@ struct RootView: View {
             }
             .background(Color.codeLabBackground)
         }
-        .task { await appState.refreshEnvironment() }
+        .task {
+            await appState.refreshEnvironment()
+        }
+        .task {
+            await appState.runLiveEnvironmentMonitor()
+        }
         .sheet(isPresented: $appState.isSetupWizardPresented) {
             SetupWizardView()
                 .environmentObject(appState)
@@ -60,7 +65,7 @@ private struct CodeLabSidebar: View {
     let compact: Bool
 
     private let primarySections: [SidebarSection] = [
-        .dashboard, .projects, .domains, .network, .databases, .services,
+        .dashboard, .projects, .domains, .databases,
         .certificates, .git, .terminal, .vscode, .logs
     ]
 
@@ -98,7 +103,7 @@ private struct CodeLabSidebar: View {
                     Text("System Status")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.white)
-                    Text("CodeLab 0.9.8")
+                    Text("CodeLab 0.9.18")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }

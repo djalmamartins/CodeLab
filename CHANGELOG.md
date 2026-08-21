@@ -1,5 +1,123 @@
 # CodeLab Changelog
 
+## 0.9.18 — Preflight test fix
+- Removed stale tests that still expected the superseded ctl.sh/xamppProcessIDs runtime implementation.
+- Updated runtime tests to match the current PID-file + ownership + health-probe architecture.
+- Updated development-alias regression coverage to test the current safety guard instead of a brittle interpolated source string.
+- Added explicit PID-truth and `.htaccess` regression tests.
+- Product version remains 0.9.18 / build 918.
+
+## 0.9.18
+- Froze the 1.0 feature scope; Services control and Network Mode remain deferred and hidden from primary navigation.
+- Centralized release metadata at version 0.9.18 / build 918.
+- Rebuilt native app packaging with CodeLab app icon, developer-tools category and validated Info.plist.
+- Added automatic `.icns` generation from the official CodeLab SVG mark on macOS.
+- Added ad-hoc code signing and verification for local release-candidate testing.
+- Added DMG generation with Applications shortcut.
+- Expanded release preflight to validate build, tests, branding, hidden deferred modules, process-safety rules and native app structure.
+- Added release-candidate documentation and explicit public-1.0 signing/notarization requirements.
+
+## 0.9.17
+- Apache runtime status now prioritizes a verified XAMPP PID from `logs/httpd.pid`.
+- The PID must be alive and its command must belong to the detected XAMPP installation.
+- MariaDB keeps PID verification with health checks as fallback.
+- CodeLab `.htaccess` now preserves real files and directories before sending virtual routes to `index.php`.
+- Added `Options -MultiViews` to avoid Apache content-negotiation conflicts.
+- Existing projects with DocumentRoot `.` use the project root directly; no aliases are required.
+- Updated application metadata to 0.9.17.
+
+## 0.9.16
+- Replaced unreliable XAMPP controller-status detection with runtime health detection.
+- Apache monitoring now uses XAMPP's `logs/httpd.pid`, live-PID verification and an HTTP health probe.
+- MariaDB monitoring now uses XAMPP PID files plus XAMPP `mysqladmin ping`.
+- Live Environment continues polling every two seconds, but no longer depends on `ctl.sh status`.
+- Projects served from `public/` can now expose safe top-level development folders such as `exemples/`, `examples/`, `docs/` and other non-private directories through project-specific Apache aliases.
+- Sensitive/runtime directories such as `vendor`, `node_modules`, `storage`, configuration, logs, databases and hidden folders are not exposed by this compatibility layer.
+- Development aliases allow directory indexes, so a real folder can still be opened when it has no index file.
+- Project Doctor now verifies that published project-root development folders are actually reachable over HTTPS.
+- Repair Everything rebuilds the project VirtualHost and therefore restores missing development aliases.
+- Added `scripts/release-preflight.sh` to validate Release build, tests, brand resources, process-safety rules and native `.app` generation before 1.0.
+- Updated application/release metadata to 0.9.16.
+
+## 0.9.15
+- Fixed the Environment Status false-Stopped bug for XAMPP Apache and MariaDB.
+- XAMPP's own service controller (`ctl.sh status`) is now the primary runtime truth, matching XAMPP Manager on macOS.
+- PID and port ownership remain secondary confirmation and conflict diagnostics.
+- Live monitoring now reflects XAMPP Manager state every two seconds.
+- Start/Stop verification uses the same controller-aware runtime model.
+- Updated application/release metadata to 0.9.15.
+
+# CodeLab Changelog
+
+## 0.9.14
+- Added live Apache/MariaDB monitoring while CodeLab is open.
+- Runtime state is polled every 2 seconds without requiring Check All.
+- Environment Status now shows a Live monitoring indicator and the real last runtime update time.
+- Optimized live monitoring to poll only runtime services; certificate inspection remains on normal/manual refresh.
+- Domain updates now re-confirm mkcert CA trust before applying subdomains.
+- Apache VirtualHost changes use `apachectl -k graceful` when XAMPP Apache is already running instead of restarting the web stack.
+- New subdomains are not reported as ready until CodeLab validates a local HTTPS connection for every configured hostname.
+- Saving domains refreshes the runtime monitor immediately.
+- Added domain/subdomain regression tests.
+- Updated application/release metadata to 0.9.14.
+
+## 0.9.13
+- Removed Services and Network from the visible sidebar; both are deferred to a future release.
+- Removed Network from Quick Tools.
+- Dashboard still reports Apache and MariaDB runtime state as read-only environment information.
+- Runtime summary is now status-only and no longer navigates to the deferred Services screen.
+- Recent Projects now displays each project's database name.
+- Added a Finder button to every Recent Project row.
+- HTTPS repair now installs/confirms the mkcert CA trust before generating project certificates.
+- Repair Everything now regenerates HTTPS certificates even when PEM files already exist, fixing the “files exist but certificate is not trusted” state.
+- Project Doctor now distinguishes certificate files from actual macOS certificate trust.
+- Updated application/release metadata to 0.9.13.
+
+## 0.9.12
+- Replaced the packaged horizontal CodeLab wordmark with the newly supplied official SVG.
+- Reworked Apache/MariaDB Start and Stop around the real XAMPP process path instead of trusting stale controller output.
+- Start uses the official XAMPP service command and only reports success after the XAMPP-owned process appears.
+- Stop uses the official XAMPP service command first, then the service-specific `ctl.sh` fallback.
+- If XAMPP still leaves its process alive, CodeLab verifies the PID command belongs to the configured XAMPP root and sends a graceful `SIGTERM` only to that verified PID.
+- CodeLab never uses `killall` or `pkill` and never terminates an unrelated Apache/MySQL service.
+- Service status now treats XAMPP process ownership as the primary truth; controller status remains diagnostic only.
+- Added explicit success/failure feedback after Start/Stop/Restart.
+- Updated application/release metadata to 0.9.12.
+
+## 0.9.11
+- Rebuilt Services around the real XAMPP controller state instead of generic process/port presence.
+- Apache and MariaDB status now combines XAMPP `ctl.sh status`, XAMPP-owned process IDs and XAMPP-owned listeners.
+- Added per-port ownership diagnostics for 80, 443 and 3306.
+- Ports owned by Homebrew/system/other processes are shown as conflicts and do not make XAMPP appear Running.
+- Stop now calls XAMPP's service-specific `ctl.sh stop` first, then the XAMPP wrapper only as a scoped fallback.
+- Start/Stop/Restart wait for confirmed controller/process/listener state instead of assuming a successful command means the service changed.
+- Services UI now shows XAMPP controller state, XAMPP PID, XAMPP ports, free ports and non-XAMPP port owners.
+- Added a Port Conflicts panel with PID/process/command information.
+- Service action feedback now distinguishes XAMPP state from remaining port conflicts.
+- CodeLab still never uses `killall`, `pkill` or terminates unrelated web/database services.
+- Updated application/release metadata to 0.9.11.
+
+## 0.9.10
+- Moved Quick Tools into the right Dashboard column directly below Environment Status.
+- Rebuilt Quick Tools as a compact two-column grid suitable for the 360pt status column.
+- Reworked Apache/MariaDB runtime detection so CodeLab reports only processes owned by the detected XAMPP installation.
+- Fixed Stop Apache false-running behavior caused by unrelated `httpd` processes or occupied ports.
+- Stop now uses the XAMPP service-specific command first and safely falls back to XAMPP's own `ctl.sh` service script.
+- Stop verifies that the XAMPP process actually terminated and reports remaining XAMPP PIDs if it did not.
+- Restart now performs a verified service-specific Stop followed by Start rather than relying on a general restart command.
+- Added runtime regression checks ensuring CodeLab never kills unrelated Apache processes.
+- Updated application/release metadata to 0.9.10.
+
+# CodeLab Changelog
+
+## 0.9.9
+- Fixed sidebar logo rendering so the official SVG keeps its native aspect ratio instead of being squeezed into a fixed width/height box.
+- Increased the sidebar wordmark size and reduced surrounding brand padding.
+- Added centralized release metadata for version 0.9.9.
+- Added `scripts/build-app.sh` to produce a native `dist/CodeLab.app` from a SwiftPM Release build on macOS.
+- The generated app bundle includes Info.plist, bundle identifier, version/build metadata and SwiftPM resources.
+- Preserved 0.9.8 stabilization, 0.9.7 Repair, 0.9.6 Backups and Network Mode.
+
 ## 0.9.8
 - Removed the visible divider lines from the CodeLab sidebar for a cleaner continuous navigation surface.
 - Fixed obsolete `await` expressions around the synchronous BackupManager API in AppState.

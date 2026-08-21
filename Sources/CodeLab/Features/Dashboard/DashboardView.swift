@@ -17,11 +17,12 @@ struct DashboardView: View {
                     RecentProjectsCard()
                         .frame(maxWidth: .infinity)
 
-                    EnvironmentStatusCard()
-                        .frame(width: 360)
+                    VStack(spacing: 18) {
+                        EnvironmentStatusCard()
+                        QuickToolsCard()
+                    }
+                    .frame(width: 360)
                 }
-
-                QuickToolsCard()
             }
             .padding(18)
         }
@@ -177,13 +178,12 @@ private struct SummaryStrip: View {
                 section: .domains
             )
 
-            summary(
-                "Services",
+            statusSummary(
+                "Runtime",
                 value: "\(runningServices) / \(RuntimeService.allCases.count)",
-                subtitle: "Running",
+                subtitle: runningServices == RuntimeService.allCases.count ? "Apache + MariaDB online" : "Check environment",
                 icon: "server.rack",
-                tint: .orange,
-                section: .services
+                tint: runningServices == RuntimeService.allCases.count ? .codeLabGreen : .orange
             )
 
             summary(
@@ -200,6 +200,43 @@ private struct SummaryStrip: View {
             await appState.refreshCertificates()
             await appState.refreshRuntimeStatuses()
         }
+    }
+
+    private func statusSummary(
+        _ title: String,
+        value: String,
+        subtitle: String,
+        icon: String,
+        tint: Color
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack {
+                Image(systemName: icon)
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(tint)
+                Spacer()
+                Circle()
+                    .fill(tint)
+                    .frame(width: 7, height: 7)
+            }
+
+            Text(value)
+                .font(.system(size: 24, weight: .bold, design: .rounded))
+                .foregroundStyle(.white)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.white)
+                Text(subtitle)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, minHeight: 118, alignment: .leading)
+        .codeLabCard()
     }
 
     private func summary(
@@ -331,6 +368,11 @@ private struct ProjectRow: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
+
+                Label(project.databaseName, systemImage: "cylinder.fill")
+                    .font(.system(size: 9, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
             }
             .frame(minWidth: 150, alignment: .leading)
 
@@ -362,15 +404,34 @@ private struct ProjectRow: View {
                 )
 
             Button {
+                revealProjectFolder()
+            } label: {
+                Image(systemName: "folder")
+                    .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
+            .help("Show project folder in Finder")
+
+            Button {
                 openURL(project.primaryURL)
             } label: {
                 Image(systemName: "arrow.up.right.square")
                     .foregroundStyle(.secondary)
             }
             .buttonStyle(.plain)
+            .help("Open project in browser")
         }
         .padding(.horizontal, 16)
         .frame(minHeight: 58)
+    }
+
+    private func revealProjectFolder() {
+        #if canImport(AppKit)
+        NSWorkspace.shared.selectFile(
+            nil,
+            inFileViewerRootedAtPath: project.rootPath
+        )
+        #endif
     }
 
     private func openURL(_ value: String) {
@@ -492,11 +553,22 @@ private struct EnvironmentStatusCard: View {
 
             Divider().overlay(Color.white.opacity(0.06))
 
-            HStack {
-                Text("Last check")
+            HStack(spacing: 7) {
+                Circle()
+                    .fill(appState.isLiveMonitoring ? Color.codeLabGreen : Color.orange)
+                    .frame(width: 6, height: 6)
+
+                Text(appState.isLiveMonitoring ? "Live monitoring" : "Monitoring paused")
                     .foregroundStyle(.secondary)
+
                 Spacer()
-                Text(appState.environmentReport.generatedAt.formatted(date: .omitted, time: .shortened))
+
+                Text(
+                    appState.runtimeLastUpdatedAt.formatted(
+                        date: .omitted,
+                        time: .shortened
+                    )
+                )
             }
             .font(.caption2)
             .padding(.horizontal, 16)
@@ -575,11 +647,16 @@ private struct EnvironmentStatusCard: View {
 private struct QuickToolsCard: View {
     @EnvironmentObject private var appState: AppState
 
+    private let columns = [
+        GridItem(.flexible(), spacing: 8),
+        GridItem(.flexible(), spacing: 8)
+    ]
+
     var body: some View {
-        HStack(spacing: 14) {
-            HStack(spacing: 11) {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
                 Image(systemName: "bolt.fill")
-                    .font(.system(size: 20, weight: .semibold))
+                    .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(.yellow)
 
                 VStack(alignment: .leading, spacing: 2) {
@@ -589,32 +666,30 @@ private struct QuickToolsCard: View {
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
+
+                Spacer()
             }
 
-            Spacer()
+            LazyVGrid(columns: columns, spacing: 8) {
+                tool("Terminal", "terminal") {
+                    appState.selectedSection = .terminal
+                }
 
-            tool("Terminal", "terminal") {
-                appState.selectedSection = .terminal
-            }
+                tool("VS Code", "chevron.left.forwardslash.chevron.right") {
+                    appState.selectedSection = .vscode
+                }
 
-            tool("VS Code", "chevron.left.forwardslash.chevron.right") {
-                appState.selectedSection = .vscode
-            }
+                tool("phpMyAdmin", "cylinder.split.1x2") {
+                    openPHPMyAdmin()
+                }
 
-            tool("Network", "wifi") {
-                appState.selectedSection = .network
-            }
+                tool("Logs", "doc.text") {
+                    appState.selectedSection = .logs
+                }
 
-            tool("phpMyAdmin", "cylinder.split.1x2") {
-                openPHPMyAdmin()
-            }
-
-            tool("Logs", "doc.text") {
-                appState.selectedSection = .logs
-            }
-
-            tool("New Project", "folder.badge.plus") {
-                appState.selectedSection = .projects
+                tool("New Project", "folder.badge.plus") {
+                    appState.selectedSection = .projects
+                }
             }
         }
         .padding(16)
@@ -629,14 +704,22 @@ private struct QuickToolsCard: View {
         Button(action: action) {
             HStack(spacing: 8) {
                 Image(systemName: icon)
+                    .frame(width: 16)
                     .foregroundStyle(Color.codeLabBlue)
+
                 Text(title)
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(.white)
+                    .lineLimit(1)
+
+                Spacer(minLength: 0)
             }
-            .padding(.horizontal, 14)
-            .frame(height: 42)
-            .background(Color.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 9))
+            .padding(.horizontal, 11)
+            .frame(maxWidth: .infinity, minHeight: 40)
+            .background(
+                Color.white.opacity(0.04),
+                in: RoundedRectangle(cornerRadius: 9)
+            )
             .overlay(
                 RoundedRectangle(cornerRadius: 9)
                     .stroke(Color.white.opacity(0.055))
