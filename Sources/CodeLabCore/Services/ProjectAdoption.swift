@@ -25,7 +25,7 @@ public actor ProjectAdoption {
         if !fm.fileExists(atPath: envPath) {
             let env = """
             APP_ENV=local
-            APP_URL=https://\(project.domain)
+            APP_URL=\(project.primaryURL)
 
             DB_HOST=127.0.0.1
             DB_PORT=3306

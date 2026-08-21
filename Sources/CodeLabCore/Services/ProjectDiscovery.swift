@@ -35,6 +35,7 @@ public enum ProjectDiscovery {
                 project.databaseName = meta.database
                 project.httpsEnabled = meta.https
                 project.gitEnabled = meta.git
+                project.subdomains = LocalProject.normalizedSubdomains(meta.subdomains ?? [])
                 project.managementStatus = meta.managed ? .managed : .detected
 
                 // Do not blindly trust an old DocumentRoot. If it has no index,

@@ -1,5 +1,26 @@
 # CodeLab Changelog
 
+## 0.9.0
+- Replaced packaged CodeLab SVGs with the newly supplied official assets.
+- Removed the repeated logo from the top toolbar.
+- Rebuilt Quick Actions as browser-style tabs in the top toolbar.
+- Removed the old Quick Actions card from Dashboard.
+- Added direct top-level access to Projects, Domains, Databases, SSL, Git, Doctor, Terminal, VS Code, Logs, Services and phpMyAdmin.
+- Added dedicated Diagnostics module with Run All and per-project Repair actions.
+- Updated visible version to 0.9.0.
+
+## 0.8.0
+- Made `www.<project>.lab` the canonical project URL.
+- Bare `.lab` domains now redirect to canonical www over HTTPS.
+- Added Domains module for registering per-project subdomains.
+- Added subdomain persistence in `.codelab.json` with backward-compatible metadata decoding.
+- Apache VirtualHosts now handle canonical www, bare-domain redirects and registered subdomains.
+- mkcert generation explicitly covers bare, www and wildcard project domains.
+- Dashboard and Projects now open/show canonical www URLs.
+- Project Doctor now verifies the canonical www endpoint.
+- Added domain convention tests.
+- Updated visible version to 0.8.0.
+
 ## 0.7.0
 - Replaced the provisional SwiftUI-drawn logo with the official CodeLab SVG brand assets.
 - Added SwiftPM resource packaging for CodeLab brand assets.

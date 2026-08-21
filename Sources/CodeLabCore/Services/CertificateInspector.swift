@@ -23,7 +23,7 @@ public actor CertificateInspector {
         let key = root.appendingPathComponent("\(project.domain)-key.pem").path
         return ProjectCertificateStatus(
             projectName: project.name,
-            domain: project.domain,
+            domain: project.primaryDomain,
             certificatePath: cert,
             keyPath: key,
             certificateExists: FileManager.default.fileExists(atPath: cert),

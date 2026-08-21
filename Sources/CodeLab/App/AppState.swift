@@ -30,7 +30,9 @@ final class AppState: ObservableObject {
     @Published var runtimeStatuses: [RuntimeServiceStatus] = []
     @Published var runtimeActionService: RuntimeService?
     @Published var doctorReport: ProjectDoctorReport?
+    @Published var doctorReports: [String: ProjectDoctorReport] = [:]
     @Published var doctorProjectID: UUID?
+    @Published var isRunningAllDoctors = false
     @Published var certificateEnvironment = CertificateEnvironmentStatus(mkcertInstalled: false, caRoot: nil, rootCAExists: false)
     @Published var projectCertificates: [ProjectCertificateStatus] = []
     @Published var runtimeLogs = RuntimeLogSnapshot(apache: "", mariaDB: "")
@@ -41,6 +43,8 @@ final class AppState: ObservableObject {
     @Published var gitStatuses: [String: GitRepositoryStatus] = [:]
     @Published var gitMessage: String?
     @Published var gitWorkingProjectID: UUID?
+    @Published var domainMessage: String?
+    @Published var domainWorkingProjectID: UUID?
 
     init(environmentScanner: EnvironmentScanning = EnvironmentScanner()) {
         self.environmentScanner = environmentScanner
@@ -74,7 +78,7 @@ final class AppState: ObservableObject {
             await refreshEnvironment()
             projectCreationStep = .complete
             if result.warnings.isEmpty {
-                projectCreationMessage = "Project created: https://\(project.domain)"
+                projectCreationMessage = "Project created: \(project.primaryURL)"
             } else {
                 projectCreationMessage = "Project created with warnings: " + result.warnings.joined(separator: " | ")
             }
@@ -131,6 +135,26 @@ final class AppState: ObservableObject {
 
 
 
+
+
+    func updateDomains(_ project: LocalProject, subdomains: [String]) async {
+        guard domainWorkingProjectID == nil else { return }
+        domainWorkingProjectID = project.id
+        domainMessage = "Updating domains for \(project.name)…"
+        defer { domainWorkingProjectID = nil }
+
+        do {
+            let updated = try await projectEngine.updateDomains(
+                project: project,
+                subdomains: subdomains,
+                xamppRoot: environmentReport.xamppRoot
+            )
+            domainMessage = "\(updated.primaryDomain) configured with \(updated.subdomains.count) subdomain(s)."
+            refreshProjects()
+        } catch {
+            domainMessage = error.localizedDescription
+        }
+    }
 
     func refreshGit(_ project: LocalProject) async {
         do {
@@ -268,7 +292,7 @@ final class AppState: ObservableObject {
         serviceActionMessage = "Regenerating HTTPS for \(project.name)…"
         do {
             try await projectEngine.regenerateHTTPS(project: project, xamppRoot: environmentReport.xamppRoot)
-            serviceActionMessage = "HTTPS regenerated for \(project.domain)."
+            serviceActionMessage = "HTTPS regenerated for \(project.primaryDomain)."
             await refreshCertificates()
             await runDoctor(project)
         } catch {
@@ -330,7 +354,25 @@ final class AppState: ObservableObject {
         doctorProjectID = project.id
         doctorReport = nil
         defer { doctorProjectID = nil }
-        doctorReport = await doctorService.inspect(project: project, xamppRoot: environmentReport.xamppRoot)
+        let report = await doctorService.inspect(project: project, xamppRoot: environmentReport.xamppRoot)
+        doctorReport = report
+        doctorReports[project.rootPath] = report
+    }
+
+    func runAllDoctors() async {
+        guard !isRunningAllDoctors else { return }
+        isRunningAllDoctors = true
+        defer { isRunningAllDoctors = false }
+
+        var reports: [String: ProjectDoctorReport] = [:]
+        for project in projects {
+            let report = await doctorService.inspect(
+                project: project,
+                xamppRoot: environmentReport.xamppRoot
+            )
+            reports[project.rootPath] = report
+        }
+        doctorReports = reports
     }
 
     func refreshProjects() {
@@ -374,8 +416,10 @@ enum SidebarSection: String, CaseIterable, Identifiable {
     case databases = "Databases"
     case services = "Services"
     case certificates = "Certificates SSL"
+    case domains = "Domains"
     case templates = "Templates"
     case git = "Git"
+    case diagnostics = "Diagnostics"
     case logs = "Logs"
     case terminal = "Terminal"
     case vscode = "VS Code"
@@ -390,8 +434,10 @@ enum SidebarSection: String, CaseIterable, Identifiable {
         case .databases: "cylinder.split.1x2"
         case .services: "server.rack"
         case .certificates: "checkmark.shield"
+        case .domains: "network"
         case .templates: "shippingbox"
         case .git: "point.3.connected.trianglepath.dotted"
+        case .diagnostics: "stethoscope"
         case .logs: "doc.text"
         case .terminal: "terminal"
         case .vscode: "chevron.left.forwardslash.chevron.right"

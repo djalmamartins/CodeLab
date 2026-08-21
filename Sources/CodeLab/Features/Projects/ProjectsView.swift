@@ -44,7 +44,7 @@ struct ProjectsView: View {
                             }
 
                         if let preview {
-                            previewRow("Domain", "https://\(preview.domain)", "globe")
+                            previewRow("Domain", preview.primaryURL, "globe")
                             previewRow("Database", preview.databaseName, "cylinder.fill")
                             previewRow("Path", preview.rootPath, "folder")
                             previewRow("Document Root", preview.documentRoot, "doc")
@@ -126,7 +126,7 @@ struct ProjectsView: View {
                                                 .font(.system(size: 9, weight: .semibold))
                                                 .foregroundStyle(project.managementStatus == .managed ? Color.codeLabGreen : Color.orange)
                                         }
-                                        Text("https://\(project.domain)").font(.caption).foregroundStyle(Color.codeLabPurple)
+                                        Text(project.primaryURL).font(.caption).foregroundStyle(Color.codeLabPurple)
                                     }
                                     Spacer()
                                     Text(project.databaseName).font(.caption).foregroundStyle(.secondary)

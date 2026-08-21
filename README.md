@@ -1,4 +1,4 @@
-# CodeLab 0.7.0
+# CodeLab 0.9.0
 
 **Local Development Environment for macOS** built with Swift and SwiftUI.
 
@@ -262,3 +262,59 @@ CodeLab now includes a dedicated Git screen for each detected project:
 - push and first upstream setup.
 
 Authentication remains delegated to the user's normal Git/SSH configuration. CodeLab does not store GitHub/GitLab passwords or tokens.
+
+
+## Canonical WWW & Subdomains — 0.8.0
+
+CodeLab now enforces a canonical local-domain convention:
+
+- project base domain: `organic.lab`;
+- canonical application URL: `https://www.organic.lab`;
+- `http://organic.lab` and `https://organic.lab` redirect to the canonical `www` host;
+- `http://www.organic.lab` upgrades to HTTPS;
+- registered subdomains such as `api.organic.lab`, `admin.organic.lab` and `docs.organic.lab` preserve their hostname and use HTTPS.
+
+The existing dnsmasq `.lab` wildcard resolves subdomains to `127.0.0.1`. CodeLab stores the project's registered subdomain labels in `.codelab.json` and generates the corresponding Apache `ServerAlias` entries.
+
+Certificates include:
+
+- `organic.lab`
+- `www.organic.lab`
+- `*.organic.lab`
+
+so first-level project subdomains are covered by the same CodeLab-managed mkcert certificate.
+
+
+## Browser Toolbar & Diagnostics — 0.9.0
+
+### Updated official brand
+The three supplied CodeLab SVG assets were replaced in the packaged brand resource directory. The sidebar uses the official horizontal logo and mark; the top toolbar no longer repeats the CodeLab logo.
+
+### Browser-style quick toolbar
+The previous Dashboard **Quick Actions** card was removed. Its workflows now live in a browser-like horizontal toolbar at the top of the application.
+
+Available tabs/actions include:
+
+- New Project
+- Projects
+- Domains
+- Databases
+- SSL
+- Git
+- Doctor
+- Terminal
+- VS Code
+- Logs
+- Services
+- phpMyAdmin
+
+The current module is visually represented as the active tab. The toolbar scrolls horizontally when the window is narrower.
+
+### Diagnostics
+Project Doctor now also has a dedicated Diagnostics module:
+- Run Doctor per project;
+- Run All projects;
+- view all checks in one place;
+- Repair projects with detected issues.
+
+This complements the smaller Project Doctor controls already available from Projects.

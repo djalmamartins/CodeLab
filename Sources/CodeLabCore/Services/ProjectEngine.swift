@@ -129,7 +129,7 @@ public actor ProjectEngine {
         if !fm.fileExists(atPath: envPath) {
             let env = """
             APP_ENV=local
-            APP_URL=https://\(resolvedProject.domain)
+            APP_URL=\(resolvedProject.primaryURL)
 
             DB_HOST=127.0.0.1
             DB_PORT=3306
@@ -253,7 +253,7 @@ public actor ProjectEngine {
             echo json_encode([
                 'project' => '\(project.name)',
                 'status' => 'ok',
-                'url' => 'https://\(project.domain)'
+                'url' => '\(project.primaryURL)'
             ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
             """
         } else {
@@ -273,14 +273,14 @@ public actor ProjectEngine {
                     strong{color:#8b5cf6} code{color:#38bdf8}
                 </style>
             </head>
-            <body><main><h1>\(project.name) está pronto.</h1><p>Template <strong>\(template.rawValue)</strong></p><p><code>https://\(project.domain)</code></p></main></body>
+            <body><main><h1>\(project.name) está pronto.</h1><p>Template <strong>\(template.rawValue)</strong></p><p><code>\(project.primaryURL)</code></p></main></body>
             </html>
             """
         }
 
         let env = """
         APP_ENV=local
-        APP_URL=https://\(project.domain)
+        APP_URL=\(project.primaryURL)
 
         DB_HOST=127.0.0.1
         DB_PORT=3306
@@ -370,7 +370,7 @@ public actor ProjectEngine {
         let key = support.appendingPathComponent("\(project.domain)-key.pem").path
         _ = try run(
             executable: mkcert,
-            arguments: ["-cert-file", cert, "-key-file", key, project.domain, "*.\(project.domain)"]
+            arguments: ["-cert-file", cert, "-key-file", key, project.domain, project.primaryDomain, "*.\(project.domain)"]
         )
     }
 
@@ -382,18 +382,41 @@ public actor ProjectEngine {
         let key = certDir.appendingPathComponent("\(project.domain)-key.pem").path
         let docRoot = "\(project.rootPath)/\(project.documentRoot)"
 
+        let aliases = project.subdomainHosts
+        let aliasLine = aliases.isEmpty ? "" : "    ServerAlias " + aliases.joined(separator: " ") + "\n"
+
         let conf = """
         # Managed by CodeLab — \(project.name)
+        # Primary: https://\(project.primaryDomain)
+
+        # Bare domain is never canonical.
         <VirtualHost *:80>
             ServerName \(project.domain)
-            ServerAlias www.\(project.domain)
-            Redirect permanent / https://\(project.domain)/
+            Redirect permanent / https://\(project.primaryDomain)/
         </VirtualHost>
 
+        # www and registered subdomains preserve their hostname while upgrading to HTTPS.
+        <VirtualHost *:80>
+            ServerName \(project.primaryDomain)
+        \(aliasLine)    RewriteEngine On
+            RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+        </VirtualHost>
+
+        # Bare HTTPS also redirects to canonical www.
         <VirtualHost *:443>
             ServerName \(project.domain)
-            ServerAlias www.\(project.domain)
-            DocumentRoot \"\(docRoot)\"
+
+            SSLEngine on
+            SSLCertificateFile \"\(cert)\"
+            SSLCertificateKeyFile \"\(key)\"
+
+            Redirect permanent / https://\(project.primaryDomain)/
+        </VirtualHost>
+
+        # Canonical www host plus registered subdomains.
+        <VirtualHost *:443>
+            ServerName \(project.primaryDomain)
+        \(aliasLine)    DocumentRoot \"\(docRoot)\"
 
             SSLEngine on
             SSLCertificateFile \"\(cert)\"
@@ -403,6 +426,7 @@ public actor ProjectEngine {
                 Options FollowSymLinks
                 AllowOverride All
                 Require all granted
+                DirectoryIndex index.php index.html index.htm
             </Directory>
 
             ErrorLog \"logs/codelab-\(project.name)-error.log\"
@@ -477,6 +501,37 @@ public actor ProjectEngine {
         }
     }
 
+
+    public func updateDomains(project: LocalProject, subdomains: [String], xamppRoot: String?) throws -> LocalProject {
+        guard let root = xamppRoot ?? XAMPPDetector.detectRoot() else {
+            throw ProjectEngineError.xamppNotFound
+        }
+
+        var updated = project
+        updated.subdomains = LocalProject.normalizedSubdomains(subdomains)
+
+        // The wildcard certificate already covers all first-level subdomains.
+        // Regenerate only if the certificate is missing.
+        let fm = FileManager.default
+        let certDir = fm.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/CodeLab/Certificates/\(updated.name)")
+        let cert = certDir.appendingPathComponent("\(updated.domain).pem").path
+        let key = certDir.appendingPathComponent("\(updated.domain)-key.pem").path
+        if !fm.fileExists(atPath: cert) || !fm.fileExists(atPath: key) {
+            try generateCertificate(project: updated)
+        }
+
+        try configureApache(project: updated, xamppRoot: root)
+
+        let metadata = CodeLabProjectMetadata(project: updated)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        try encoder.encode(metadata).write(
+            to: URL(fileURLWithPath: "\(updated.rootPath)/.codelab.json"),
+            options: .atomic
+        )
+        return updated
+    }
 
     public func regenerateHTTPS(project: LocalProject, xamppRoot: String?) throws {
         guard let root = xamppRoot ?? XAMPPDetector.detectRoot() else {

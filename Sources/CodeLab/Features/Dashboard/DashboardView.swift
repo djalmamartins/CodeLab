@@ -22,7 +22,6 @@ struct DashboardView: View {
 
                     VStack(spacing: 16) {
                         SystemHealthCard()
-                        QuickActionsCard()
                     }
                     .frame(width: 300)
                 }
@@ -243,7 +242,7 @@ private struct ProjectRow: View {
             ProjectIcon(project: project)
             VStack(alignment: .leading, spacing: 3) {
                 Text(project.name).font(.system(size: 13, weight: .bold))
-                Text("https://\(project.domain)")
+                Text(project.primaryURL)
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(Color(red: 0.55, green: 0.42, blue: 1.0))
                 Text(project.rootPath).font(.caption2).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
@@ -266,7 +265,7 @@ private struct ProjectRow: View {
             }
             .buttonStyle(.bordered)
             .disabled(appState.adoptingProjectID != nil)
-            Button { openURL("https://\(project.domain)") } label: {
+            Button { openURL(project.primaryURL) } label: {
                 Image(systemName: "play.fill")
                     .foregroundStyle(.white)
                     .frame(width: 32, height: 32)
@@ -370,41 +369,6 @@ private struct HealthRow: View {
             Spacer()
             Text(value).font(.system(size: 11, weight: .medium)).foregroundStyle(ok ? Color.codeLabGreen : Color.orange)
         }
-    }
-}
-
-private struct QuickActionsCard: View {
-    @EnvironmentObject private var appState: AppState
-
-    var body: some View {
-        VStack(spacing: 0) {
-            cardHeader("Quick Actions", action: nil, actionHandler: {})
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
-                action("New Project", "plus", .codeLabPurple) { appState.selectedSection = .projects }
-                action("Import", "square.and.arrow.down", .codeLabBlue) { appState.selectedSection = .projects }
-                action("Database", "cylinder.fill", .codeLabGreen) { appState.selectedSection = .databases }
-                action("Terminal", "terminal", .white) { appState.selectedSection = .terminal }
-                action("VS Code", "chevron.left.forwardslash.chevron.right", .codeLabBlue) { appState.selectedSection = .vscode }
-                action("Restart XAMPP", "arrow.clockwise.circle", .codeLabOrange) {
-                    Task { await appState.restartXAMPP() }
-                }
-                action("Logs", "doc.text", .white) { appState.selectedSection = .logs }
-            }
-            .padding(12)
-        }
-        .codeLabCard()
-    }
-
-    private func action(_ title: String, _ icon: String, _ tint: Color, handler: @escaping () -> Void) -> some View {
-        Button(action: handler) {
-            VStack(spacing: 7) {
-                Image(systemName: icon).font(.system(size: 17, weight: .semibold)).foregroundStyle(tint)
-                Text(title).font(.system(size: 9, weight: .medium)).foregroundStyle(.white)
-            }
-            .frame(maxWidth: .infinity, minHeight: 58)
-            .background(Color.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 10))
-        }
-        .buttonStyle(.plain)
     }
 }
 

@@ -8,6 +8,7 @@ public enum ProjectManagementStatus: String, Codable, Sendable {
 public struct LocalProject: Identifiable, Codable, Hashable, Sendable {
     public var id: UUID = UUID()
     public var name: String
+    /// Base local domain, without `www`, for example `organic.lab`.
     public var domain: String
     public var rootPath: String
     public var documentRoot: String
@@ -16,12 +17,18 @@ public struct LocalProject: Identifiable, Codable, Hashable, Sendable {
     public var gitEnabled: Bool
     public var managementStatus: ProjectManagementStatus = .detected
     public var faviconPath: String?
+    /// Registered host labels under the base domain, for example ["api", "admin"].
+    public var subdomains: [String]
+
+    public var primaryDomain: String { "www.\(domain)" }
+    public var primaryURL: String { "https://\(primaryDomain)" }
+    public var subdomainHosts: [String] { subdomains.map { "\($0).\(domain)" } }
 
     public init(
         id: UUID = UUID(), name: String, domain: String, rootPath: String,
         documentRoot: String, databaseName: String, httpsEnabled: Bool,
         gitEnabled: Bool, managementStatus: ProjectManagementStatus = .detected,
-        faviconPath: String? = nil
+        faviconPath: String? = nil, subdomains: [String] = []
     ) {
         self.id = id
         self.name = name
@@ -33,6 +40,7 @@ public struct LocalProject: Identifiable, Codable, Hashable, Sendable {
         self.gitEnabled = gitEnabled
         self.managementStatus = managementStatus
         self.faviconPath = faviconPath
+        self.subdomains = Self.normalizedSubdomains(subdomains)
     }
 
     public static func defaults(name: String, basePath: String) -> LocalProject {
@@ -44,8 +52,19 @@ public struct LocalProject: Identifiable, Codable, Hashable, Sendable {
             documentRoot: "public",
             databaseName: "\(normalized)_db",
             httpsEnabled: true,
-            gitEnabled: true
+            gitEnabled: true,
+            subdomains: []
         )
+    }
+
+    public static func normalizedSubdomains(_ values: [String]) -> [String] {
+        let valid = values
+            .map { $0.lowercased().trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty && $0 != "www" }
+            .filter {
+                $0.range(of: #"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$"#, options: .regularExpression) != nil
+            }
+        return Array(Set(valid)).sorted()
     }
 }
 
@@ -58,6 +77,7 @@ public struct CodeLabProjectMetadata: Codable, Sendable {
     public var git: Bool
     public var managed: Bool
     public var version: Int
+    public var subdomains: [String]?
 
     public init(project: LocalProject) {
         name = project.name
@@ -67,7 +87,8 @@ public struct CodeLabProjectMetadata: Codable, Sendable {
         https = project.httpsEnabled
         git = project.gitEnabled
         managed = true
-        version = 1
+        version = 2
+        subdomains = project.subdomains
     }
 }
 

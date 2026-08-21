@@ -83,17 +83,17 @@ public actor ProjectDoctorService {
             checks.append(.init(name: "Database", status: .warning, detail: "XAMPP not detected."))
         }
 
-        let dnsOK = commandSucceeds("/usr/bin/dscacheutil", ["-q", "host", "-a", "name", project.domain], contains: "127.0.0.1")
+        let dnsOK = commandSucceeds("/usr/bin/dscacheutil", ["-q", "host", "-a", "name", project.primaryDomain], contains: "127.0.0.1")
         checks.append(.init(
             name: "DNS .lab",
             status: dnsOK ? .passed : .failed,
-            detail: dnsOK ? "\(project.domain) resolves locally." : "\(project.domain) did not resolve to 127.0.0.1."
+            detail: dnsOK ? "\(project.primaryDomain) resolves locally." : "\(project.primaryDomain) did not resolve to 127.0.0.1."
         ))
 
         let https = commandSucceeds("/usr/bin/curl", [
             "--silent", "--show-error", "--fail", "--max-time", "5",
-            "--resolve", "\(project.domain):443:127.0.0.1",
-            "https://\(project.domain)/", "--output", "/dev/null"
+            "--resolve", "\(project.primaryDomain):443:127.0.0.1",
+            "\(project.primaryURL)/", "--output", "/dev/null"
         ])
         checks.append(.init(
             name: "HTTPS response",
