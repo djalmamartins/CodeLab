@@ -1,5 +1,15 @@
 # CodeLab Changelog
 
+## 0.6.0
+- Added functional MariaDB database manager.
+- Added create/delete/import/export SQL and phpMyAdmin access.
+- Added SSL certificate regeneration action.
+- Added functional Empty, PHP, Organic UI, MovesOS and PHP API starter templates.
+- Added Terminal project launcher.
+- Added Visual Studio Code project launcher.
+- Replaced remaining 0.6 milestone placeholders with functional screens.
+- Updated visible version to 0.6.0.
+
 ## 0.5.1
 - Removed general XAMPP stop/start behavior from normal runtime handling.
 - Apache and MariaDB now restart independently.

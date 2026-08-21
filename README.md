@@ -1,4 +1,4 @@
-# CodeLab 0.5.1
+# CodeLab 0.6.0
 
 **Local Development Environment for macOS** built with Swift and SwiftUI.
 
@@ -205,3 +205,32 @@ The Logs screen reads the latest Apache and MariaDB error logs directly from XAM
 ## XAMPP service isolation fix — 0.5.1
 
 CodeLab now uses only service-specific XAMPP commands for Apache and MariaDB. ProFTPD is not touched by normal CodeLab runtime actions.
+
+
+## Developer Tools — 0.6.0
+
+### Databases
+The Databases module is now functional:
+- lists MariaDB databases;
+- identifies protected system databases;
+- creates databases;
+- deletes non-system databases;
+- imports `.sql`;
+- exports `.sql`;
+- opens XAMPP phpMyAdmin.
+
+### Certificates
+Project certificates can be regenerated from the SSL screen. CodeLab recreates the mkcert certificate, updates the Apache VirtualHost, validates Apache configuration and restarts Apache.
+
+### Templates
+New Project now supports:
+- Empty Project
+- Basic PHP
+- Organic UI starter
+- MovesOS starter
+- PHP API starter
+
+Templates define starter project structure; they do not download external frameworks.
+
+### Terminal and VS Code
+The corresponding sidebar modules now list detected projects and open the selected project directly in Terminal or Visual Studio Code.

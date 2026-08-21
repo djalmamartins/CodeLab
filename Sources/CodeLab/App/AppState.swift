@@ -20,6 +20,7 @@ final class AppState: ObservableObject {
     let doctorService = ProjectDoctorService()
     let certificateInspector = CertificateInspector()
     let runtimeLogReader = RuntimeLogReader()
+    let databaseManager = DatabaseManager()
     @Published var adoptingProjectID: UUID?
     @Published var adoptionMessage: String?
     @Published var serviceActionMessage: String?
@@ -32,6 +33,10 @@ final class AppState: ObservableObject {
     @Published var certificateEnvironment = CertificateEnvironmentStatus(mkcertInstalled: false, caRoot: nil, rootCAExists: false)
     @Published var projectCertificates: [ProjectCertificateStatus] = []
     @Published var runtimeLogs = RuntimeLogSnapshot(apache: "", mariaDB: "")
+    @Published var databases: [DatabaseInfo] = []
+    @Published var databaseMessage: String?
+    @Published var selectedTemplate: ProjectTemplateKind = .php
+    @Published var selectedProjectForTools: LocalProject?
 
     init(environmentScanner: EnvironmentScanning = EnvironmentScanner()) {
         self.environmentScanner = environmentScanner
@@ -48,8 +53,8 @@ final class AppState: ObservableObject {
         projectCreationStep = step
         projectCreationMessage = step.rawValue + "…"
     }
-
-    func createProject(_ project: LocalProject) async -> Bool {
+    
+    func createProject(_ project: LocalProject, template: ProjectTemplateKind? = nil) async -> Bool {
         guard !isCreatingProject else { return false }
         isCreatingProject = true
         projectCreationMessage = nil
@@ -121,6 +126,70 @@ final class AppState: ObservableObject {
     }
 
 
+
+
+    func refreshDatabases() async {
+        do {
+            databases = try await databaseManager.list(xamppRoot: environmentReport.xamppRoot)
+            databaseMessage = nil
+        } catch {
+            databaseMessage = error.localizedDescription
+        }
+    }
+
+
+    func exportDatabase(named name: String, to destination: String) async {
+        do {
+            try await databaseManager.export(name: name, destination: destination, xamppRoot: environmentReport.xamppRoot)
+            databaseMessage = "Database \(name) exported."
+        } catch {
+            databaseMessage = error.localizedDescription
+        }
+    }
+
+    func importDatabase(named name: String, from file: String) async {
+        do {
+            try await databaseManager.importSQL(file: file, database: name, xamppRoot: environmentReport.xamppRoot)
+            databaseMessage = "SQL imported into \(name)."
+            await refreshDatabases()
+        } catch {
+            databaseMessage = error.localizedDescription
+        }
+    }
+
+    func createDatabase(named name: String) async -> Bool {
+        do {
+            try await databaseManager.create(name: name, xamppRoot: environmentReport.xamppRoot)
+            databaseMessage = "Database \(name) created."
+            await refreshDatabases()
+            return true
+        } catch {
+            databaseMessage = error.localizedDescription
+            return false
+        }
+    }
+
+    func deleteDatabase(named name: String) async {
+        do {
+            try await databaseManager.drop(name: name, xamppRoot: environmentReport.xamppRoot)
+            databaseMessage = "Database \(name) deleted."
+            await refreshDatabases()
+        } catch {
+            databaseMessage = error.localizedDescription
+        }
+    }
+
+    func regenerateHTTPS(_ project: LocalProject) async {
+        serviceActionMessage = "Regenerating HTTPS for \(project.name)…"
+        do {
+            try await projectEngine.regenerateHTTPS(project: project, xamppRoot: environmentReport.xamppRoot)
+            serviceActionMessage = "HTTPS regenerated for \(project.domain)."
+            await refreshCertificates()
+            await runDoctor(project)
+        } catch {
+            serviceActionMessage = "HTTPS: \(error.localizedDescription)"
+        }
+    }
 
     func refreshCertificates() async {
         certificateEnvironment = await certificateInspector.environment()

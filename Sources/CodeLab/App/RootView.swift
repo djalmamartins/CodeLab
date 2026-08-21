@@ -25,13 +25,14 @@ struct RootView: View {
         switch appState.selectedSection {
         case .dashboard: DashboardView()
         case .projects: ProjectsView()
+        case .databases: DatabasesView()
         case .services: ServicesView()
         case .certificates: CertificatesView()
+        case .templates: TemplatesView()
         case .logs: LogsView()
+        case .terminal: TerminalView()
+        case .vscode: VSCodeView()
         case .settings: SettingsView()
-        default:
-            PlaceholderView(title: appState.selectedSection.rawValue, symbol: appState.selectedSection.symbol)
-        }
     }
 }
 
@@ -78,7 +79,7 @@ private struct CodeLabSidebar: View {
 
             HStack(spacing: 8) {
                 CodeLabMark(size: 22, showsTerminal: false)
-                Text("CodeLab 0.5.1")
+                Text("CodeLab 0.6.0")
                     .font(.caption.weight(.semibold))
                 Spacer()
                 Circle().fill(Color.codeLabGreen).frame(width: 7, height: 7)
@@ -159,20 +160,21 @@ private struct TopBar: View {
     }
 }
 
-private struct PlaceholderView: View {
-    let title: String
-    let symbol: String
-
-    var body: some View {
-        VStack(spacing: 14) {
-            Image(systemName: symbol)
-                .font(.system(size: 42, weight: .medium))
-                .foregroundStyle(LinearGradient(colors: [.codeLabPurple, .codeLabBlue], startPoint: .topLeading, endPoint: .bottomTrailing))
-            Text(title).font(.title2.bold())
-            Text("Module ready for the next CodeLab milestone.")
-                .foregroundStyle(.secondary)
+    private struct PlaceholderView: View {
+        let title: String
+        let symbol: String
+        
+        var body: some View {
+            VStack(spacing: 14) {
+                Image(systemName: symbol)
+                    .font(.system(size: 42, weight: .medium))
+                    .foregroundStyle(LinearGradient(colors: [.codeLabPurple, .codeLabBlue], startPoint: .topLeading, endPoint: .bottomTrailing))
+                Text(title).font(.title2.bold())
+                Text("Module ready for the next CodeLab milestone.")
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color.codeLabBackground)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color.codeLabBackground)
     }
 }

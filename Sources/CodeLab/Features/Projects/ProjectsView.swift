@@ -24,7 +24,17 @@ struct ProjectsView: View {
 
                 HStack(alignment: .top, spacing: 16) {
                     VStack(alignment: .leading, spacing: 14) {
-                        Text("New Project").font(.headline)
+                        HStack {
+                            Text("New Project").font(.headline)
+                            Spacer()
+                            Picker("Template", selection: $appState.selectedTemplate) {
+                                ForEach(ProjectTemplateKind.allCases) { template in
+                                    Text(template.rawValue).tag(template)
+                                }
+                            }
+                            .labelsHidden()
+                            .frame(width: 150)
+                        }
                         TextField("Project name", text: $projectName)
                             .textFieldStyle(.plain)
                             .padding(11)
@@ -40,10 +50,11 @@ struct ProjectsView: View {
                             previewRow("Document Root", preview.documentRoot, "doc")
                             previewRow("HTTPS", preview.httpsEnabled ? "Enabled" : "Disabled", "lock.shield")
                             previewRow("Git", preview.gitEnabled ? "Enabled" : "Disabled", "point.3.connected.trianglepath.dotted")
+                            previewRow("Template", appState.selectedTemplate.rawValue, "shippingbox")
 
                             Button {
                                 Task {
-                                    let created = await appState.createProject(preview)
+                                    let created = await appState.createProject(preview, template: appState.selectedTemplate)
                                     if created {
                                         projectName = ""
                                         self.preview = nil

@@ -47,6 +47,7 @@ public actor ProjectEngine {
 
     public func create(
         project: LocalProject,
+        template: ProjectTemplateKind = .php,
         xamppRoot: String?,
         progress: ProgressHandler? = nil
     ) async throws -> ProjectCreationResult {
@@ -64,7 +65,7 @@ public actor ProjectEngine {
             try createFolders(project: project)
 
             await progress?(.files)
-            try createStarterFiles(project: project)
+            try createStarterFiles(project: project, template: template)
             try normalizePermissions(projectRoot: project.rootPath)
 
             if project.gitEnabled {
@@ -242,26 +243,40 @@ public actor ProjectEngine {
         }
     }
 
-    private func createStarterFiles(project: LocalProject) throws {
-        let index = """
-        <?php
-        declare(strict_types=1);
+    private func createStarterFiles(project: LocalProject, template: ProjectTemplateKind) throws {
+        let index: String
+        if template == .api {
+            index = """
+            <?php
+            declare(strict_types=1);
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode([
+                'project' => '\(project.name)',
+                'status' => 'ok',
+                'url' => 'https://\(project.domain)'
+            ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
+            """
+        } else {
+            index = """
+            <?php
+            declare(strict_types=1);
 
-        ?><!doctype html>
-        <html lang="en">
-        <head>
-            <meta charset="utf-8">
-            <meta name="viewport" content="width=device-width, initial-scale=1">
-            <title>\(project.name)</title>
-            <style>
-                body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#08111f;color:#f5f7ff;display:grid;place-items:center;min-height:100vh;margin:0}
-                main{max-width:680px;padding:48px;border:1px solid #25324a;border-radius:24px;background:#101a2b;text-align:center}
-                strong{color:#8b5cf6} code{color:#38bdf8}
-            </style>
-        </head>
-        <body><main><h1>\(project.name) is ready.</h1><p>Created by <strong>CodeLab</strong></p><p><code>https://\(project.domain)</code></p></main></body>
-        </html>
-        """
+            ?><!doctype html>
+            <html lang="pt-BR">
+            <head>
+                <meta charset="utf-8">
+                <meta name="viewport" content="width=device-width, initial-scale=1">
+                <title>\(project.name)</title>
+                <style>
+                    body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#08111f;color:#f5f7ff;display:grid;place-items:center;min-height:100vh;margin:0}
+                    main{max-width:680px;padding:48px;border:1px solid #25324a;border-radius:24px;background:#101a2b;text-align:center}
+                    strong{color:#8b5cf6} code{color:#38bdf8}
+                </style>
+            </head>
+            <body><main><h1>\(project.name) está pronto.</h1><p>Template <strong>\(template.rawValue)</strong></p><p><code>https://\(project.domain)</code></p></main></body>
+            </html>
+            """
+        }
 
         let env = """
         APP_ENV=local
@@ -299,6 +314,25 @@ public actor ProjectEngine {
         """
 
         do {
+            let fm = FileManager.default
+            switch template {
+            case .empty:
+                break
+            case .php:
+                try fm.createDirectory(atPath: "\(project.rootPath)/source", withIntermediateDirectories: true)
+            case .organic:
+                try fm.createDirectory(atPath: "\(project.rootPath)/public/assets/css", withIntermediateDirectories: true)
+                try fm.createDirectory(atPath: "\(project.rootPath)/public/assets/js", withIntermediateDirectories: true)
+                try "/* Organic UI project */\n".write(toFile: "\(project.rootPath)/public/assets/css/organic.css", atomically: true, encoding: .utf8)
+                try "// Organic UI project\n".write(toFile: "\(project.rootPath)/public/assets/js/organic.js", atomically: true, encoding: .utf8)
+            case .movesOS:
+                for folder in ["source", "storage", "config", "public/assets"] {
+                    try fm.createDirectory(atPath: "\(project.rootPath)/\(folder)", withIntermediateDirectories: true)
+                }
+            case .api:
+                try fm.createDirectory(atPath: "\(project.rootPath)/source/Api", withIntermediateDirectories: true)
+            }
+
             try index.write(toFile: "\(project.rootPath)/public/index.php", atomically: true, encoding: .utf8)
             try env.write(toFile: "\(project.rootPath)/.env", atomically: true, encoding: .utf8)
             try gitignore.write(toFile: "\(project.rootPath)/.gitignore", atomically: true, encoding: .utf8)
@@ -441,6 +475,21 @@ public actor ProjectEngine {
         if !staged.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             _ = try run(executable: git, arguments: ["commit", "-m", "Initial CodeLab setup"], cwd: project.rootPath)
         }
+    }
+
+
+    public func regenerateHTTPS(project: LocalProject, xamppRoot: String?) throws {
+        guard let root = xamppRoot ?? XAMPPDetector.detectRoot() else {
+            throw ProjectEngineError.xamppNotFound
+        }
+        let fm = FileManager.default
+        let certDir = fm.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/CodeLab/Certificates/\(project.name)")
+        if fm.fileExists(atPath: certDir.path) {
+            try? fm.removeItem(at: certDir)
+        }
+        try generateCertificate(project: project)
+        try configureApache(project: project, xamppRoot: root)
     }
 
     private func normalizePermissions(projectRoot: String) throws {

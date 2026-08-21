@@ -66,6 +66,14 @@ struct CertificatesView: View {
                             Text(cert.certificateExists && cert.keyExists ? "Certificate + key" : "Missing files")
                                 .font(.caption)
                                 .foregroundStyle(cert.certificateExists && cert.keyExists ? Color.codeLabGreen : Color.orange)
+                            if let project = appState.projects.first(where: { $0.name == cert.projectName }) {
+                                Button {
+                                    Task { await appState.regenerateHTTPS(project) }
+                                } label: {
+                                    Label("Regenerate", systemImage: "arrow.clockwise.shield")
+                                }
+                                .buttonStyle(.bordered)
+                            }
                         }
                         .padding(.horizontal, 16)
                         .padding(.vertical, 12)
