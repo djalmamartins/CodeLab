@@ -40,7 +40,7 @@ struct ProjectsView: View {
                             .padding(11)
                             .background(Color.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 9))
                             .onChange(of: projectName) { newValue in
-                                preview = ProjectName.isValid(newValue) ? LocalProject.defaults(name: newValue, basePath: appState.projectsRoot) : nil
+                                preview = ProjectName.isValid(newValue) ? CodeLabPreferences.projectDefaults(name: newValue, basePath: appState.projectsRoot) : nil
                             }
 
                         if let preview {

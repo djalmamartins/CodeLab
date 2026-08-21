@@ -8,19 +8,29 @@ struct RootView: View {
     @EnvironmentObject private var appState: AppState
 
     var body: some View {
-        HStack(spacing: 0) {
-            CodeLabSidebar()
-                .frame(width: 235)
+        GeometryReader { proxy in
+            let compactSidebar = proxy.size.width < 1260
+            let sidebarWidth: CGFloat = compactSidebar ? 208 : 235
 
-            VStack(spacing: 0) {
-                TopBar()
-                Divider().overlay(Color.white.opacity(0.07))
-                detailView
+            HStack(spacing: 0) {
+                CodeLabSidebar(compact: compactSidebar)
+                    .frame(width: sidebarWidth)
+
+                VStack(spacing: 0) {
+                    TopBar()
+                    Divider().overlay(Color.white.opacity(0.07))
+                    detailView
+                }
+                .background(Color.codeLabBackground)
             }
             .background(Color.codeLabBackground)
         }
-        .background(Color.codeLabBackground)
         .task { await appState.refreshEnvironment() }
+        .sheet(isPresented: $appState.isSetupWizardPresented) {
+            SetupWizardView()
+                .environmentObject(appState)
+                .preferredColorScheme(.dark)
+        }
     }
 
     @ViewBuilder
@@ -32,6 +42,8 @@ struct RootView: View {
         case .services: ServicesView()
         case .certificates: CertificatesView()
         case .domains: DomainsView()
+        case .network: NetworkView()
+        case .backups: BackupsView()
         case .templates: TemplatesView()
         case .git: GitView()
         case .diagnostics: DiagnosticsView()
@@ -45,59 +57,87 @@ struct RootView: View {
 
 private struct CodeLabSidebar: View {
     @EnvironmentObject private var appState: AppState
+    let compact: Bool
+
+    private let primarySections: [SidebarSection] = [
+        .dashboard, .projects, .domains, .network, .databases, .services,
+        .certificates, .git, .terminal, .vscode, .logs
+    ]
+
+    private let secondarySections: [SidebarSection] = [
+        .backups, .diagnostics, .templates
+    ]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            CodeLabWordmark()
-                .padding(.horizontal, 18)
-                .padding(.top, 22)
+        VStack(alignment: .leading, spacing: 0) {
+            CodeLabWordmark(compact: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, compact ? 12 : 16)
+                .frame(height: 52, alignment: .center)
 
             VStack(spacing: 5) {
-                ForEach(SidebarSection.allCases) { section in
-                    Button {
-                        appState.selectedSection = section
-                    } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: section.symbol)
-                                .frame(width: 22)
-                            Text(section.rawValue)
-                            Spacer()
-                        }
-                        .font(.system(size: 13, weight: appState.selectedSection == section ? .semibold : .medium))
-                        .foregroundStyle(appState.selectedSection == section ? .white : .white.opacity(0.78))
-                        .padding(.horizontal, 13)
-                        .frame(height: 42)
-                        .background {
-                            if appState.selectedSection == section {
-                                LinearGradient(colors: [.codeLabPurple.opacity(0.85), .codeLabBlue.opacity(0.45)], startPoint: .leading, endPoint: .trailing)
-                                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                            }
-                        }
-                    }
-                    .buttonStyle(.plain)
+                ForEach(primarySections) { section in
+                    sidebarButton(section)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.top, 12)
+
+            Spacer(minLength: 12)
+
+            VStack(spacing: 5) {
+                ForEach(secondarySections) { section in
+                    sidebarButton(section)
                 }
             }
             .padding(.horizontal, 12)
 
-            Spacer()
-
-            EnvironmentBadge()
-                .padding(.horizontal, 14)
-
             HStack(spacing: 8) {
-                CodeLabMark(size: 22, showsTerminal: false)
-                Text("CodeLab 0.9.0")
-                    .font(.caption.weight(.semibold))
+                Circle().fill(Color.codeLabGreen).frame(width: 8, height: 8)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("System Status")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.white)
+                    Text("CodeLab 0.9.8")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
                 Spacer()
-                Circle().fill(Color.codeLabGreen).frame(width: 7, height: 7)
             }
-            .foregroundStyle(.secondary)
             .padding(.horizontal, 18)
-            .padding(.bottom, 18)
+            .padding(.vertical, 16)
         }
         .background(
             LinearGradient(colors: [.codeLabSidebar, Color.black.opacity(0.55)], startPoint: .top, endPoint: .bottom)
         )
+    }
+
+    private func sidebarButton(_ section: SidebarSection) -> some View {
+        Button {
+            appState.selectedSection = section
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: section.symbol)
+                    .frame(width: 22)
+                Text(section.rawValue)
+                Spacer()
+            }
+            .font(.system(size: 13, weight: appState.selectedSection == section ? .semibold : .medium))
+            .foregroundStyle(appState.selectedSection == section ? .white : .white.opacity(0.78))
+            .padding(.horizontal, 13)
+            .frame(height: 40)
+            .background {
+                if appState.selectedSection == section {
+                    LinearGradient(
+                        colors: [.codeLabPurple.opacity(0.85), .codeLabBlue.opacity(0.45)],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    )
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                }
+            }
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -128,57 +168,28 @@ private struct EnvironmentBadge: View {
     }
 }
 
-fileprivate struct TopBar: View {
+private struct TopBar: View {
     @EnvironmentObject private var appState: AppState
 
-    struct BrowserTab: Identifiable {
-        let id: String
-        let title: String
-        let icon: String
-        let section: SidebarSection?
-        let action: (() -> Void)?
-    }
-
-    private var tabs: [BrowserTab] {
-        [
-            BrowserTab(id: "new", title: "New Project", icon: "plus", section: nil, action: {
-                appState.selectedSection = .projects
-            }),
-            BrowserTab(id: "projects", title: "Projects", icon: "folder", section: .projects, action: nil),
-            BrowserTab(id: "domains", title: "Domains", icon: "network", section: .domains, action: nil),
-            BrowserTab(id: "databases", title: "Databases", icon: "cylinder.fill", section: .databases, action: nil),
-            BrowserTab(id: "ssl", title: "SSL", icon: "checkmark.shield", section: .certificates, action: nil),
-            BrowserTab(id: "git", title: "Git", icon: "point.3.connected.trianglepath.dotted", section: .git, action: nil),
-            BrowserTab(id: "doctor", title: "Doctor", icon: "stethoscope", section: .diagnostics, action: nil),
-            BrowserTab(id: "terminal", title: "Terminal", icon: "terminal", section: .terminal, action: nil),
-            BrowserTab(id: "vscode", title: "VS Code", icon: "chevron.left.forwardslash.chevron.right", section: .vscode, action: nil),
-            BrowserTab(id: "logs", title: "Logs", icon: "doc.text", section: .logs, action: nil),
-            BrowserTab(id: "services", title: "Services", icon: "server.rack", section: .services, action: nil),
-            BrowserTab(id: "phpmyadmin", title: "phpMyAdmin", icon: "safari", section: nil, action: openPHPMyAdmin)
-        ]
-    }
-
     var body: some View {
-        HStack(spacing: 10) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 5) {
-                    ForEach(tabs) { tab in
-                        BrowserTabButton(
-                            tab: tab,
-                            selected: tab.section != nil && tab.section == appState.selectedSection
-                        ) {
-                            if let section = tab.section {
-                                appState.selectedSection = section
-                            } else {
-                                tab.action?()
-                            }
-                        }
-                    }
+        HStack(spacing: 14) {
+            HStack(spacing: 9) {
+                Image(systemName: appState.selectedSection.symbol)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Color.codeLabPurple)
+
+                Text(appState.selectedSection.rawValue)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.white)
+
+                if appState.selectedSection == .dashboard {
+                    Text("Overview")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
                 }
-                .padding(.leading, 12)
             }
 
-            Spacer(minLength: 8)
+            Spacer(minLength: 20)
 
             HStack(spacing: 7) {
                 Image(systemName: "magnifyingglass")
@@ -195,7 +206,7 @@ fileprivate struct TopBar: View {
                     .background(Color.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 5))
             }
             .padding(.horizontal, 11)
-            .frame(width: 240, height: 34)
+            .frame(width: 250, height: 34)
             .background(Color.black.opacity(0.18), in: RoundedRectangle(cornerRadius: 9))
             .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.white.opacity(0.07)))
 
@@ -217,66 +228,17 @@ fileprivate struct TopBar: View {
             }
             .buttonStyle(.plain)
             .foregroundStyle(appState.selectedSection == .settings ? Color.codeLabPurple : Color.secondary)
+            .help("Settings")
         }
-        .padding(.horizontal, 8)
-        .frame(height: 54)
+        .padding(.horizontal, 16)
+        .frame(height: 52)
         .background(
             LinearGradient(
-                colors: [Color.codeLabSidebar.opacity(0.96), Color.black.opacity(0.32)],
+                colors: [Color.codeLabSidebar.opacity(0.96), Color.black.opacity(0.28)],
                 startPoint: .top,
                 endPoint: .bottom
             )
         )
-    }
-
-    private func openPHPMyAdmin() {
-        #if canImport(AppKit)
-        if let url = URL(string: "http://localhost/phpmyadmin/") {
-            NSWorkspace.shared.open(url)
-        }
-        #endif
-    }
-}
-
-fileprivate struct BrowserTabButton: View {
-    let tab: TopBar.BrowserTab
-    let selected: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 7) {
-                Image(systemName: tab.icon)
-                    .font(.system(size: 11, weight: .semibold))
-
-                Text(tab.title)
-                    .font(.system(size: 11, weight: selected ? .semibold : .medium))
-                    .lineLimit(1)
-
-                if selected {
-                    Circle()
-                        .fill(Color.codeLabGreen)
-                        .frame(width: 5, height: 5)
-                }
-            }
-            .foregroundStyle(selected ? Color.white : Color.white.opacity(0.72))
-            .padding(.horizontal, 11)
-            .frame(height: 34)
-            .background {
-                if selected {
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(Color.codeLabBackground)
-                } else {
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(Color.white.opacity(0.025))
-                }
-            }
-            .overlay {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .stroke(selected ? Color.white.opacity(0.10) : Color.white.opacity(0.035))
-            }
-        }
-        .buttonStyle(.plain)
     }
 }
 

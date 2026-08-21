@@ -11,7 +11,7 @@ struct DiagnosticsView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Diagnostics")
                             .font(.system(size: 28, weight: .bold, design: .rounded))
-                        Text("Project Doctor for DNS, HTTPS, Apache, database, Git and project files.")
+                        Text("Project Doctor + protected Repair for Apache, DNS, HTTPS, database, permissions, LAN and project configuration.")
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
@@ -57,6 +57,7 @@ struct DiagnosticsView: View {
 
 private struct DiagnosticProjectCard: View {
     @EnvironmentObject private var appState: AppState
+    @State private var confirmRepair = false
     let project: LocalProject
     let report: ProjectDoctorReport?
 
@@ -96,15 +97,19 @@ private struct DiagnosticProjectCard: View {
 
                 if let report, report.issueCount > 0 {
                     Button {
-                        Task {
-                            await appState.adoptProject(project)
-                            await appState.runDoctor(project)
-                        }
+                        confirmRepair = true
                     } label: {
-                        Label("Repair", systemImage: "wrench.and.screwdriver.fill")
+                        if appState.repairWorkingProjectID == project.id {
+                            HStack(spacing: 6) {
+                                ProgressView().controlSize(.small)
+                                Text("Repairing…")
+                            }
+                        } else {
+                            Label("Repair", systemImage: "wrench.and.screwdriver.fill")
+                        }
                     }
-                    .buttonStyle(.bordered)
-                    .disabled(appState.adoptingProjectID != nil)
+                    .buttonStyle(.borderedProminent)
+                    .disabled(appState.repairWorkingProjectID != nil)
                 }
             }
 
@@ -133,9 +138,50 @@ private struct DiagnosticProjectCard: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+
+            if let result = appState.repairResults[project.rootPath] {
+                Divider().overlay(Color.white.opacity(0.06))
+
+                VStack(alignment: .leading, spacing: 7) {
+                    HStack {
+                        Text("Last Repair")
+                            .font(.caption.weight(.semibold))
+                        Spacer()
+                        Text("\(result.succeededCount) fixed • \(result.failedCount) unresolved")
+                            .font(.caption2)
+                            .foregroundStyle(result.failedCount == 0 ? Color.codeLabGreen : Color.orange)
+                    }
+
+                    ForEach(result.actions) { action in
+                        HStack(alignment: .top, spacing: 7) {
+                            Image(systemName: action.succeeded ? "checkmark.circle.fill" : "xmark.circle.fill")
+                                .foregroundStyle(action.succeeded ? Color.codeLabGreen : Color.red)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(action.name)
+                                    .font(.caption.weight(.semibold))
+                                Text(action.detail)
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+            }
         }
         .padding(16)
         .codeLabCard()
+        .confirmationDialog(
+            "Repair \(project.name)?",
+            isPresented: $confirmRepair,
+            titleVisibility: .visible
+        ) {
+            Button("Run Protected Repair") {
+                Task { await appState.repairProject(project) }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("CodeLab creates a safety backup first, changes only CodeLab-managed configuration, preserves existing source files, and runs Project Doctor again after repair.")
+        }
     }
 
     private func symbol(_ status: DoctorCheckStatus) -> String {

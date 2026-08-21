@@ -318,3 +318,21 @@ Project Doctor now also has a dedicated Diagnostics module:
 - Repair projects with detected issues.
 
 This complements the smaller Project Doctor controls already available from Projects.
+
+
+## LAN Network Mode — 0.9.5
+
+CodeLab can expose individual projects to other devices on the same local network.
+
+Example:
+
+- Mac local development URL: `https://www.organic.lab`
+- LAN testing URL: `http://192.168.2.165:8081`
+
+Each enabled project receives its own available port. CodeLab writes a dedicated Apache `Listen` + `VirtualHost` entry, restarts Apache, verifies that the port is listening and performs a local HTTP probe before reporting the project as ready.
+
+The Network screen includes a QR Code, making it easy to open the project from iPhone, iPad, Android or another computer.
+
+LAN access is deliberately HTTP by default. The existing mkcert CA is trusted only on the development Mac unless installed separately on another device; using HTTP avoids certificate warnings during cross-device responsive testing.
+
+Network Mode is opt-in and disabled for every project by default. It is intended only for trusted private LANs. Do not expose CodeLab LAN ports through router port forwarding.

@@ -1,5 +1,86 @@
 # CodeLab Changelog
 
+## 0.9.8
+- Removed the visible divider lines from the CodeLab sidebar for a cleaner continuous navigation surface.
+- Fixed obsolete `await` expressions around the synchronous BackupManager API in AppState.
+- Added regression tests for document-root discovery and metadata compatibility.
+- Expanded the release test pass across domain conventions, Network Mode, backups, Repair results, runtime command safety and project discovery.
+- Preserved the 0.9.7 protected Repair and 0.9.6 Backup/Restore behavior.
+- Updated visible version to 0.9.8.
+
+## 0.9.7
+- Replaced generic Integrate-as-Repair behavior with a dedicated protected Repair pipeline.
+- Repair always creates a configuration safety snapshot before changing anything.
+- Repair creates a missing index only when no entry point exists and never overwrites existing application source files.
+- Repair creates `.htaccess` only when missing and applies safe development permissions without chmod 777.
+- Repair initializes Git only when enabled and missing.
+- Repair confirms/creates the project database without modifying existing tables or data.
+- Repair regenerates missing HTTPS certificates and rebuilds only the project's CodeLab-managed Apache VirtualHost.
+- Repair can restore CodeLab `.lab` dnsmasq/resolver configuration after explicit user confirmation.
+- Added Apache `apachectl -t` diagnostic check.
+- Added LAN port ownership detection and safe conflict resolution; CodeLab moves to a free port instead of killing another process.
+- Project Doctor now reports whether an enabled LAN port belongs to Apache.
+- Diagnostics now shows Repair confirmation, progress and a detailed Last Repair action report.
+- Repair automatically reruns Project Doctor after changes.
+- Updated visible version to 0.9.7.
+
+## 0.9.6
+- Added Backups & Restore as a dedicated secondary navigation area.
+- Added manual configuration snapshots stored under CodeLab Application Support.
+- Added automatic safety snapshots before integrating existing projects, changing LAN exposure, changing domains/subdomains and regenerating HTTPS.
+- Snapshots protect CodeLab-managed Apache configuration, project `.codelab.json`, project `.htaccess`, project certificates and readable dnsmasq configuration.
+- Restore creates another safety snapshot before replacing any managed configuration.
+- Restore intentionally does not overwrite project source code or MariaDB databases.
+- Added snapshot history with reason, date, project, captured-item count, Finder reveal, Restore and Delete.
+- Added automatic retention of the latest 30 snapshots after manual backup creation.
+- Added confirmation before Restore and Delete operations.
+- Updated visible version to 0.9.6.
+
+## 0.9.5
+- Added opt-in Network Mode for testing projects from other devices on the same LAN.
+- Added automatic active-interface and LAN IPv4 detection on macOS.
+- Added automatic dedicated project ports in the 8081–8999 range with collision checks.
+- Added CodeLab-managed Apache LAN VirtualHosts using `Listen <port>` and project-specific DocumentRoot.
+- LAN access is HTTP by design so phones, tablets, Windows, Android and Smart TVs do not need the local mkcert CA.
+- Added Network screen with Mac IP, interface, Firewall state, per-project enable/disable, Copy/Open actions and QR Codes.
+- Added live verification that the selected Apache port is listening and that the project returns a successful HTTP response.
+- Added LAN checks to Project Doctor / Diagnostics.
+- Added persistent `networkEnabled` and `networkPort` fields to `.codelab.json` with backward-compatible metadata decoding.
+- Added Network shortcut to Dashboard and LAN status badges in Recent Projects.
+- LAN access remains disabled by default and CodeLab does not modify the macOS Firewall automatically.
+- Updated visible version to 0.9.5.
+
+## 0.9.4
+- Rebuilt Dashboard to follow the approved visual direction instead of the earlier prototype layout.
+- Added summary cards for Projects, Databases, Domains, Services and SSL Certificates.
+- Added a compact Recent Projects table with favicon, canonical domain, HTTPS state and direct open action.
+- Rebuilt Environment Status around Apache, MariaDB, PHP, dnsmasq, mkcert and Git.
+- Added bottom Quick Tools for Terminal, VS Code, phpMyAdmin, Logs and New Project.
+- Removed the old Templates card from Dashboard.
+- Moved Templates to the lower/secondary sidebar group beside Diagnostics.
+- Removed the sidebar Environment card to reduce visual clutter.
+- Reduced logo spacing and aligned the sidebar logo band with the 52pt application header.
+- Preserved responsive sidebar behavior for narrower windows.
+- Updated visible version to 0.9.4.
+
+## 0.9.3
+- Removed module navigation from the top toolbar; navigation now lives exclusively in the sidebar.
+- Top bar now contains only current-section context, search, refresh and Settings.
+- Added responsive sidebar width and safer official-logo sizing/padding for smaller windows.
+- Added first-run Setup Wizard with environment detection for XAMPP, Apache, MariaDB, PHP, Homebrew, mkcert, dnsmasq, Git and VS Code.
+- Setup Wizard exposes explicit Terminal actions for mkcert and `.lab` DNS setup instead of silently changing the system.
+- Added project-default configuration step and persistent first-run completion state.
+- Setup Wizard can be reopened from Settings.
+- Updated visible version to 0.9.3.
+
+## 0.9.2
+- Fixed Swift 6 MainActor progress callback isolation in project creation.
+- Added centralized persistent CodeLab preferences.
+- Settings now control project/domain/database defaults, HTTPS, Git, default template, XAMPP override and projects root override.
+- New Project now reads persisted settings instead of hard-coded defaults.
+- Added native folder pickers and environment refresh from Settings.
+- Updated visible version to 0.9.2.
+
 ## 0.9.0
 - Replaced packaged CodeLab SVGs with the newly supplied official assets.
 - Removed the repeated logo from the top toolbar.

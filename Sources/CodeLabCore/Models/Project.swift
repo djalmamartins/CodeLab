@@ -19,6 +19,9 @@ public struct LocalProject: Identifiable, Codable, Hashable, Sendable {
     public var faviconPath: String?
     /// Registered host labels under the base domain, for example ["api", "admin"].
     public var subdomains: [String]
+    /// LAN access is opt-in. When enabled Apache exposes this project on networkPort.
+    public var networkEnabled: Bool
+    public var networkPort: Int?
 
     public var primaryDomain: String { "www.\(domain)" }
     public var primaryURL: String { "https://\(primaryDomain)" }
@@ -28,7 +31,8 @@ public struct LocalProject: Identifiable, Codable, Hashable, Sendable {
         id: UUID = UUID(), name: String, domain: String, rootPath: String,
         documentRoot: String, databaseName: String, httpsEnabled: Bool,
         gitEnabled: Bool, managementStatus: ProjectManagementStatus = .detected,
-        faviconPath: String? = nil, subdomains: [String] = []
+        faviconPath: String? = nil, subdomains: [String] = [],
+        networkEnabled: Bool = false, networkPort: Int? = nil
     ) {
         self.id = id
         self.name = name
@@ -41,6 +45,8 @@ public struct LocalProject: Identifiable, Codable, Hashable, Sendable {
         self.managementStatus = managementStatus
         self.faviconPath = faviconPath
         self.subdomains = Self.normalizedSubdomains(subdomains)
+        self.networkEnabled = networkEnabled
+        self.networkPort = networkPort
     }
 
     public static func defaults(name: String, basePath: String) -> LocalProject {
@@ -53,7 +59,9 @@ public struct LocalProject: Identifiable, Codable, Hashable, Sendable {
             databaseName: "\(normalized)_db",
             httpsEnabled: true,
             gitEnabled: true,
-            subdomains: []
+            subdomains: [],
+            networkEnabled: false,
+            networkPort: nil
         )
     }
 
@@ -78,6 +86,8 @@ public struct CodeLabProjectMetadata: Codable, Sendable {
     public var managed: Bool
     public var version: Int
     public var subdomains: [String]?
+    public var networkEnabled: Bool?
+    public var networkPort: Int?
 
     public init(project: LocalProject) {
         name = project.name
@@ -87,8 +97,10 @@ public struct CodeLabProjectMetadata: Codable, Sendable {
         https = project.httpsEnabled
         git = project.gitEnabled
         managed = true
-        version = 2
+        version = 3
         subdomains = project.subdomains
+        networkEnabled = project.networkEnabled
+        networkPort = project.networkPort
     }
 }
 

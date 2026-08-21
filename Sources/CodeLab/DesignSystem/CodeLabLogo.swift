@@ -56,12 +56,11 @@ struct CodeLabWordmark: View {
     var compact = false
 
     var body: some View {
-        if compact {
-            CodeLabSVGAsset(asset: .logo, width: 142, height: 42)
-                .accessibilityLabel("CodeLab")
-        } else {
-            CodeLabSVGAsset(asset: .logo, width: 190, height: 58)
-                .accessibilityLabel("CodeLab Local Development Environment")
-        }
+        CodeLabSVGAsset(
+            asset: .logo,
+            width: compact ? 146 : 170,
+            height: compact ? 38 : 50
+        )
+        .accessibilityLabel("CodeLab Local Development Environment")
     }
 }

@@ -64,6 +64,14 @@ public actor ProjectDoctorService {
         ))
 
         if let xampp = xamppRoot ?? XAMPPDetector.detectRoot() {
+            let apachectl = "\(xampp)/bin/apachectl"
+            let apacheSyntaxOK = commandSucceeds(apachectl, ["-t"])
+            checks.append(.init(
+                name: "Apache syntax",
+                status: apacheSyntaxOK ? .passed : .failed,
+                detail: apacheSyntaxOK ? "apachectl -t succeeded." : "Apache configuration syntax is invalid."
+            ))
+
             let vhost = "\(xampp)/etc/extra/codelab/\(project.name).conf"
             let exists = fm.fileExists(atPath: vhost)
             checks.append(.init(
@@ -100,6 +108,52 @@ public actor ProjectDoctorService {
             status: https ? .passed : .failed,
             detail: https ? "Trusted HTTPS request succeeded." : "HTTPS request failed. Check CA, certificate, VirtualHost and Apache."
         ))
+
+        if project.networkEnabled, let port = project.networkPort {
+            let networkManager = NetworkManager()
+            let network = await networkManager.inspect()
+            let listening = await networkManager.portIsListening(port)
+            let responds = listening ? await networkManager.httpResponds(port) : false
+            let listener = listening ? await networkManager.listenerProcess(port) : nil
+            let expectedListener = listener?.lowercased() == "httpd" || listener?.lowercased() == "apache2"
+
+            checks.append(.init(
+                name: "LAN port",
+                status: listening && expectedListener ? .passed : .failed,
+                detail: {
+                    if listening && expectedListener {
+                        return "Port \(port) is owned by Apache."
+                    }
+                    if let listener {
+                        return "Port \(port) is occupied by \(listener). Repair can move CodeLab to a free port without killing that process."
+                    }
+                    return "Port \(port) is not listening. Repair can rebuild the LAN listener."
+                }()
+            ))
+
+            checks.append(.init(
+                name: "LAN access",
+                status: network.localIPv4 != nil && listening && responds ? .passed : .failed,
+                detail: {
+                    if let ip = network.localIPv4, listening, responds {
+                        return "Available on http://\(ip):\(port)"
+                    }
+                    if network.localIPv4 == nil {
+                        return "LAN mode is enabled but no active IPv4 address was detected."
+                    }
+                    if !listening {
+                        return "LAN mode is enabled but Apache is not listening on port \(port)."
+                    }
+                    return "Apache is listening on port \(port), but the project HTTP check failed."
+                }()
+            ))
+        } else {
+            checks.append(.init(
+                name: "LAN access",
+                status: .passed,
+                detail: "Disabled by default."
+            ))
+        }
 
         return ProjectDoctorReport(project: project, checks: checks)
     }

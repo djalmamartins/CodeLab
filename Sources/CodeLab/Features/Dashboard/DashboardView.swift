@@ -9,22 +9,19 @@ struct DashboardView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 16) {
+            VStack(spacing: 18) {
                 WelcomeBanner()
-                ServiceStrip()
+                SummaryStrip()
 
-                HStack(alignment: .top, spacing: 16) {
-                    VStack(spacing: 16) {
-                        RecentProjectsCard()
-                        TemplatesCard()
-                    }
-                    .frame(maxWidth: .infinity)
+                HStack(alignment: .top, spacing: 18) {
+                    RecentProjectsCard()
+                        .frame(maxWidth: .infinity)
 
-                    VStack(spacing: 16) {
-                        SystemHealthCard()
-                    }
-                    .frame(width: 300)
+                    EnvironmentStatusCard()
+                        .frame(width: 360)
                 }
+
+                QuickToolsCard()
             }
             .padding(18)
         }
@@ -44,144 +41,207 @@ private struct WelcomeBanner: View {
 
     var body: some View {
         HStack(spacing: 20) {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 9) {
                 HStack(spacing: 6) {
                     Text("Welcome to Code")
                     Text("Lab")
-                        .foregroundStyle(LinearGradient(colors: [.purple, .blue], startPoint: .leading, endPoint: .trailing))
+                        .foregroundStyle(
+                            LinearGradient(
+                                colors: [.codeLabPurple, .codeLabBlue],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                        )
                     Text("👋")
                 }
-                .font(.system(size: 28, weight: .bold, design: .rounded))
+                .font(.system(size: 29, weight: .bold, design: .rounded))
 
                 Text("Your local development environment, organized, fast and secure.")
                     .foregroundStyle(.white.opacity(0.78))
 
                 HStack(spacing: 10) {
-                    Button { appState.selectedSection = .projects } label: {
+                    Button {
+                        appState.selectedSection = .projects
+                    } label: {
                         Label("New Project", systemImage: "plus")
                     }
                     .buttonStyle(CodeLabGradientButtonStyle())
 
-                    Button { appState.selectedSection = .projects } label: {
+                    Button {
+                        appState.selectedSection = .projects
+                    } label: {
                         Label("Import Project", systemImage: "square.and.arrow.down")
                             .font(.system(size: 13, weight: .semibold))
-                            .padding(.horizontal, 15).padding(.vertical, 9)
+                            .padding(.horizontal, 15)
+                            .padding(.vertical, 9)
                     }
                     .buttonStyle(.plain)
-                    .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
-                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.white.opacity(0.13)))
+                    .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 9))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 9)
+                            .stroke(Color.white.opacity(0.13))
+                    )
                 }
-                .padding(.top, 4)
+                .padding(.top, 3)
             }
 
             Spacer()
 
             ZStack {
-                Circle().fill(Color.codeLabBlue.opacity(0.16)).frame(width: 150, height: 150)
-                Circle().fill(Color.codeLabPurple.opacity(0.22)).frame(width: 110, height: 110).offset(x: -22, y: 10)
-                CodeLabMark(size: 100)
-                    .rotationEffect(.degrees(-4))
+                Circle()
+                    .fill(Color.codeLabBlue.opacity(0.17))
+                    .frame(width: 145, height: 145)
+
+                Circle()
+                    .fill(Color.codeLabPurple.opacity(0.20))
+                    .frame(width: 112, height: 112)
+                    .offset(x: -18, y: 8)
+
+                CodeLabMark(size: 96)
             }
-            .padding(.trailing, 30)
+            .padding(.trailing, 26)
         }
         .padding(.horizontal, 28)
-        .frame(minHeight: 155)
+        .frame(minHeight: 150)
         .background {
             ZStack {
                 LinearGradient(
                     colors: [
                         Color(red: 0.06, green: 0.18, blue: 0.55),
-                        Color.codeLabPurple.opacity(0.75),
-                        Color(red: 0.03, green: 0.35, blue: 0.65)
+                        Color.codeLabPurple.opacity(0.74),
+                        Color(red: 0.03, green: 0.30, blue: 0.62)
                     ],
                     startPoint: .leading,
                     endPoint: .trailing
                 )
                 LinearGradient(
-                    colors: [Color.clear, Color.black.opacity(0.32)],
+                    colors: [Color.clear, Color.black.opacity(0.30)],
                     startPoint: .top,
                     endPoint: .bottom
                 )
             }
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
         }
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(Color.white.opacity(0.12))
+            RoundedRectangle(cornerRadius: 17, style: .continuous)
+                .stroke(Color.white.opacity(0.10))
         )
-        .shadow(color: Color.codeLabPurple.opacity(0.12), radius: 22, y: 8)
     }
 }
 
-private struct ServiceStrip: View {
+private struct SummaryStrip: View {
     @EnvironmentObject private var appState: AppState
+
+    private var configuredDomains: Int {
+        appState.projects.reduce(0) { total, project in
+            total + 1 + project.subdomains.count
+        }
+    }
+
+    private var validCertificates: Int {
+        appState.projectCertificates.filter {
+            $0.certificateExists && $0.keyExists
+        }.count
+    }
+
+    private var runningServices: Int {
+        appState.runtimeStatuses.filter(\.running).count
+    }
 
     var body: some View {
         HStack(spacing: 12) {
-            ServiceCard(name: "Apache", subtitle: "Ports 80, 443", icon: "globe", tint: .codeLabOrange, tool: tool("Apache"))
-            ServiceCard(name: "MariaDB", subtitle: "Port 3306", icon: "cylinder.fill", tint: .blue, tool: tool("MariaDB"))
-            ServiceCard(name: "PHP", subtitle: "CLI & Modules", icon: "chevron.left.forwardslash.chevron.right", tint: .codeLabPurple, tool: tool("PHP"))
-            ServiceCard(name: "HTTPS", subtitle: "SSL/TLS", icon: "shield.lefthalf.filled", tint: .green, tool: tool("mkcert"))
-            ServiceCard(name: "DNS", subtitle: "*.lab → 127.0.0.1", icon: "point.3.connected.trianglepath.dotted", tint: .orange, tool: tool("dnsmasq"))
+            summary(
+                "Projects",
+                value: "\(appState.projects.count)",
+                subtitle: "Active projects",
+                icon: "folder",
+                tint: .codeLabPurple,
+                section: .projects
+            )
+
+            summary(
+                "Databases",
+                value: "\(appState.databases.filter { !$0.isSystem }.count)",
+                subtitle: "Project databases",
+                icon: "cylinder.fill",
+                tint: .codeLabGreen,
+                section: .databases
+            )
+
+            summary(
+                "Domains",
+                value: "\(configuredDomains)",
+                subtitle: "Configured hosts",
+                icon: "globe",
+                tint: .codeLabBlue,
+                section: .domains
+            )
+
+            summary(
+                "Services",
+                value: "\(runningServices) / \(RuntimeService.allCases.count)",
+                subtitle: "Running",
+                icon: "server.rack",
+                tint: .orange,
+                section: .services
+            )
+
+            summary(
+                "SSL Certificates",
+                value: "\(validCertificates)",
+                subtitle: "Valid files",
+                icon: "checkmark.shield",
+                tint: .codeLabPurple,
+                section: .certificates
+            )
+        }
+        .task {
+            await appState.refreshDatabases()
+            await appState.refreshCertificates()
+            await appState.refreshRuntimeStatuses()
         }
     }
 
-    private func tool(_ name: String) -> ToolStatus? {
-        appState.environmentReport.tools.first { $0.name == name }
-    }
-}
-
-private struct ServiceCard: View {
-    let name: String
-    let subtitle: String
-    let icon: String
-    let tint: Color
-    let tool: ToolStatus?
-
-    private var available: Bool { tool?.status == .available }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 10) {
-                ZStack {
-                    Circle().fill(tint.opacity(0.18)).frame(width: 40, height: 40)
-                    Image(systemName: icon).foregroundStyle(tint).font(.system(size: 17, weight: .semibold))
+    private func summary(
+        _ title: String,
+        value: String,
+        subtitle: String,
+        icon: String,
+        tint: Color,
+        section: SidebarSection
+    ) -> some View {
+        Button {
+            appState.selectedSection = section
+        } label: {
+            VStack(alignment: .leading, spacing: 9) {
+                HStack {
+                    Image(systemName: icon)
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(tint)
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
                 }
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(name).font(.system(size: 13, weight: .bold))
-                    HStack(spacing: 5) {
-                        Circle().fill(available ? Color.codeLabGreen : Color.secondary).frame(width: 6, height: 6)
-                        Text(statusText)
-                            .foregroundStyle(available ? Color.codeLabGreen : Color.secondary)
-                    }
-                    .font(.system(size: 10, weight: .semibold))
+
+                Text(value)
+                    .font(.system(size: 24, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.white)
+                    Text(subtitle)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
                 }
             }
-            Text(tool?.version ?? subtitle)
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-            HStack {
-                Spacer()
-                Image(systemName: available ? "checkmark.circle.fill" : "minus.circle")
-                    .foregroundStyle(available ? Color.codeLabGreen : Color.secondary)
-            }
+            .padding(16)
+            .frame(maxWidth: .infinity, minHeight: 118, alignment: .leading)
+            .codeLabCard()
         }
-        .padding(14)
-        .frame(maxWidth: .infinity, minHeight: 125, alignment: .leading)
-        .codeLabCard()
-    }
-
-    private var statusText: String {
-        if name == "PHP", let version = tool?.version { return shortVersion(version) }
-        return available ? "Detected" : "Not detected"
-    }
-
-    private func shortVersion(_ value: String) -> String {
-        let parts = value.split(separator: " ")
-        if let index = parts.firstIndex(of: "PHP"), parts.indices.contains(index + 1) { return String(parts[index + 1]) }
-        return "Available"
+        .buttonStyle(.plain)
     }
 }
 
@@ -189,42 +249,61 @@ private struct RecentProjectsCard: View {
     @EnvironmentObject private var appState: AppState
 
     private var projects: [LocalProject] {
-        let filtered = appState.searchText.isEmpty ? appState.projects : appState.projects.filter { $0.name.localizedCaseInsensitiveContains(appState.searchText) }
+        let filtered = appState.searchText.isEmpty
+            ? appState.projects
+            : appState.projects.filter {
+                $0.name.localizedCaseInsensitiveContains(appState.searchText)
+                || $0.primaryDomain.localizedCaseInsensitiveContains(appState.searchText)
+            }
         return Array(filtered.prefix(6))
     }
 
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("Recent Projects").font(.headline)
+                Label("Recent Projects", systemImage: "folder")
+                    .font(.headline)
+
                 Spacer()
-                Button {
-                    appState.refreshProjects()
-                } label: {
-                    Label("Refresh", systemImage: "arrow.clockwise")
+
+                Button("View All") {
+                    appState.selectedSection = .projects
                 }
-                .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
-                Button("View all") { appState.selectedSection = .projects }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.secondary)
+                .buttonStyle(.bordered)
+                .controlSize(.small)
             }
-            .padding(.horizontal, 16).padding(.vertical, 12)
+            .padding(.horizontal, 16)
+            .frame(height: 48)
+
+            Divider().overlay(Color.white.opacity(0.06))
 
             if projects.isEmpty {
                 VStack(spacing: 10) {
-                    Image(systemName: "folder.badge.plus").font(.system(size: 30)).foregroundStyle(.secondary)
-                    Text("No projects detected").font(.headline)
+                    Image(systemName: "folder.badge.plus")
+                        .font(.system(size: 30))
+                        .foregroundStyle(.secondary)
+
+                    Text("No projects detected")
+                        .font(.headline)
+
                     Text("Create or import a project in \(appState.projectsRoot).")
-                        .font(.caption).foregroundStyle(.secondary)
-                    Button("New Project") { appState.selectedSection = .projects }
-                        .buttonStyle(CodeLabGradientButtonStyle())
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+
+                    Button("New Project") {
+                        appState.selectedSection = .projects
+                    }
+                    .buttonStyle(CodeLabGradientButtonStyle())
                 }
-                .frame(maxWidth: .infinity, minHeight: 220)
+                .frame(maxWidth: .infinity, minHeight: 250)
             } else {
                 ForEach(projects) { project in
                     ProjectRow(project: project)
-                    if project.id != projects.last?.id { Divider().overlay(Color.white.opacity(0.06)) }
+                    if project.id != projects.last?.id {
+                        Divider()
+                            .overlay(Color.white.opacity(0.05))
+                            .padding(.leading, 16)
+                    }
                 }
             }
         }
@@ -233,69 +312,75 @@ private struct RecentProjectsCard: View {
 }
 
 private struct ProjectRow: View {
-    @EnvironmentObject private var appState: AppState
     let project: LocalProject
 
     var body: some View {
         HStack(spacing: 12) {
-            Circle().fill(project.managementStatus == .managed ? Color.codeLabGreen : Color.orange).frame(width: 8, height: 8)
+            Circle()
+                .fill(project.managementStatus == .managed ? Color.codeLabBlue : Color.orange)
+                .frame(width: 6, height: 6)
+
             ProjectIcon(project: project)
+
             VStack(alignment: .leading, spacing: 3) {
-                Text(project.name).font(.system(size: 13, weight: .bold))
-                Text(project.primaryURL)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(Color(red: 0.55, green: 0.42, blue: 1.0))
-                Text(project.rootPath).font(.caption2).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                Text(project.name)
+                    .font(.system(size: 12, weight: .semibold))
+
+                Text(project.rootPath)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
             }
+            .frame(minWidth: 150, alignment: .leading)
+
             Spacer()
-            HStack(spacing: 7) {
-                Image(systemName: "cylinder.fill").foregroundStyle(Color.codeLabGreen)
-                Text(project.databaseName).font(.caption)
+
+            Text(project.primaryDomain)
+                .font(.caption2.monospaced())
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+
+            if project.networkEnabled, let port = project.networkPort {
+                Text("LAN :\(port)")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(Color.codeLabBlue)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 4)
+                    .background(Color.codeLabBlue.opacity(0.12), in: RoundedRectangle(cornerRadius: 6))
             }
-            .frame(width: 140, alignment: .leading)
-            Button {
-                Task { await appState.adoptProject(project) }
-            } label: {
-                Text(
-                    appState.adoptingProjectID == project.id
-                    ? (project.managementStatus == .managed ? "Repairing…" : "Integrating…")
-                    : (project.managementStatus == .managed ? "Repair" : "Integrate")
+
+            Text(project.httpsEnabled ? "HTTPS" : "HTTP")
+                .font(.system(size: 9, weight: .bold))
+                .foregroundStyle(project.httpsEnabled ? Color.codeLabGreen : Color.orange)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 4)
+                .background(
+                    (project.httpsEnabled ? Color.codeLabGreen : Color.orange)
+                        .opacity(0.12),
+                    in: RoundedRectangle(cornerRadius: 6)
                 )
-                .font(.caption2.weight(.semibold))
-            }
-            .buttonStyle(.bordered)
-            .disabled(appState.adoptingProjectID != nil)
-            Button { openURL(project.primaryURL) } label: {
-                Image(systemName: "play.fill")
-                    .foregroundStyle(.white)
-                    .frame(width: 32, height: 32)
-                    .background(Color.codeLabPurple, in: Circle())
-            }
-            .buttonStyle(.plain)
-            Button { openPath(project.rootPath) } label: {
-                Image(systemName: "folder")
-                    .frame(width: 30, height: 30)
-                    .background(Color.white.opacity(0.055), in: Circle())
+
+            Button {
+                openURL(project.primaryURL)
+            } label: {
+                Image(systemName: "arrow.up.right.square")
+                    .foregroundStyle(.secondary)
             }
             .buttonStyle(.plain)
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 12)
+        .frame(minHeight: 58)
     }
 
     private func openURL(_ value: String) {
         #if canImport(AppKit)
-        if let url = URL(string: value) { NSWorkspace.shared.open(url) }
-        #endif
-    }
-
-    private func openPath(_ path: String) {
-        #if canImport(AppKit)
-        NSWorkspace.shared.open(URL(fileURLWithPath: path))
+        if let url = URL(string: value) {
+            NSWorkspace.shared.open(url)
+        }
         #endif
     }
 }
-
 
 private struct ProjectIcon: View {
     let project: LocalProject
@@ -303,11 +388,12 @@ private struct ProjectIcon: View {
     var body: some View {
         Group {
             #if canImport(AppKit)
-            if let path = project.faviconPath, let image = NSImage(contentsOfFile: path) {
+            if let path = project.faviconPath,
+               let image = NSImage(contentsOfFile: path) {
                 Image(nsImage: image)
                     .resizable()
                     .scaledToFit()
-                    .padding(7)
+                    .padding(5)
             } else {
                 fallback
             }
@@ -315,117 +401,255 @@ private struct ProjectIcon: View {
             fallback
             #endif
         }
-        .frame(width: 42, height: 42)
-        .background(Color.codeLabPurple.opacity(0.16), in: RoundedRectangle(cornerRadius: 11))
-        .clipShape(RoundedRectangle(cornerRadius: 11))
+        .frame(width: 32, height: 32)
+        .background(Color.codeLabPurple.opacity(0.13), in: RoundedRectangle(cornerRadius: 8))
+        .clipShape(RoundedRectangle(cornerRadius: 8))
     }
 
     private var fallback: some View {
         Text(String(project.name.prefix(1)).uppercased())
-            .font(.system(size: 17, weight: .bold, design: .rounded))
+            .font(.system(size: 13, weight: .bold, design: .rounded))
             .foregroundStyle(Color.codeLabBlue)
     }
 }
 
-private struct SystemHealthCard: View {
+private struct EnvironmentStatusCard: View {
     @EnvironmentObject private var appState: AppState
 
     var body: some View {
         VStack(spacing: 0) {
-            cardHeader("System Health", action: "Run") { Task { await appState.refreshEnvironment() } }
-            VStack(spacing: 9) {
-                HealthRow(name: "XAMPP", value: appState.environmentReport.xamppRoot == nil ? "Missing" : "Installed", ok: appState.environmentReport.xamppRoot != nil)
-                ForEach(appState.environmentReport.tools) { tool in
-                    HealthRow(name: tool.name, value: healthValue(tool), ok: tool.status == .available)
-                }
-                HealthRow(name: "Domain", value: ".lab", ok: true)
-                HealthRow(name: "Database suffix", value: "_db", ok: true)
-            }
-            .padding(14)
-        }
-        .codeLabCard()
-    }
+            HStack {
+                Label("Environment Status", systemImage: "gauge.with.dots.needle.67percent")
+                    .font(.headline)
 
-    private func healthValue(_ tool: ToolStatus) -> String {
-        guard tool.status == .available else { return "Missing" }
-        if tool.name == "PHP", let version = tool.version {
-            return version.replacingOccurrences(of: "PHP ", with: "").split(separator: " ").first.map(String.init) ?? "Available"
-        }
-        return "Installed"
-    }
-}
+                Spacer()
 
-private struct HealthRow: View {
-    let name: String
-    let value: String
-    let ok: Bool
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: ok ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
-                .foregroundStyle(ok ? Color.codeLabGreen : Color.orange)
-                .font(.system(size: 12))
-            Text(name).font(.system(size: 11))
-            Spacer()
-            Text(value).font(.system(size: 11, weight: .medium)).foregroundStyle(ok ? Color.codeLabGreen : Color.orange)
-        }
-    }
-}
-
-private struct TemplatesCard: View {
-    @EnvironmentObject private var appState: AppState
-
-    private let templates: [(String, String, String, Color)] = [
-        ("Empty Project", "Basic structure", "folder.fill", .codeLabBlue),
-        ("Basic PHP", "PHP + Composer", "chevron.left.forwardslash.chevron.right", .codeLabPurple),
-        ("Organic UI", "Site with Organic", "leaf.fill", .green),
-        ("MovesOS", "Complete system", "shippingbox.fill", .purple),
-        ("PHP API", "REST API", "curlybraces.square.fill", .blue)
-    ]
-
-    var body: some View {
-        VStack(spacing: 0) {
-            cardHeader("Templates", action: "View all") { appState.selectedSection = .templates }
-            HStack(spacing: 9) {
-                ForEach(Array(templates.enumerated()), id: \.offset) { _, item in
-                    Button { appState.selectedSection = .projects } label: {
-                        HStack(spacing: 9) {
-                            ZStack {
-                                RoundedRectangle(cornerRadius: 9).fill(item.3.opacity(0.18)).frame(width: 34, height: 34)
-                                Image(systemName: item.2).foregroundStyle(item.3)
-                            }
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(item.0).font(.system(size: 10, weight: .semibold)).foregroundStyle(.white)
-                                Text(item.1).font(.system(size: 8)).foregroundStyle(.secondary)
-                            }
-                            Spacer(minLength: 0)
-                        }
-                        .padding(9)
-                        .frame(maxWidth: .infinity)
-                        .background(Color.white.opacity(0.035), in: RoundedRectangle(cornerRadius: 10))
+                Button {
+                    Task {
+                        await appState.refreshEnvironment()
+                        await appState.refreshRuntimeStatuses()
                     }
-                    .buttonStyle(.plain)
+                } label: {
+                    Text("Check All")
                 }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
             }
-            .padding(12)
+            .padding(.horizontal, 16)
+            .frame(height: 48)
+
+            Divider().overlay(Color.white.opacity(0.06))
+
+            VStack(spacing: 0) {
+                runtimeRow(.apache)
+                divider()
+
+                runtimeRow(.mariaDB)
+                divider()
+
+                let php = tool("PHP")
+                row(
+                    "PHP",
+                    detail: php?.version ?? "CLI",
+                    icon: "chevron.left.forwardslash.chevron.right",
+                    ok: php?.status == .available,
+                    value: php?.status == .available ? "Running" : "Missing"
+                )
+
+                divider()
+
+                let dns = tool("dnsmasq")
+                row(
+                    "DNS (dnsmasq)",
+                    detail: "Local .lab resolver",
+                    icon: "network",
+                    ok: dns?.status == .available,
+                    value: dns?.status == .available ? "Running" : "Missing"
+                )
+
+                divider()
+
+                let mkcert = tool("mkcert")
+                row(
+                    "HTTPS (mkcert)",
+                    detail: "Local certificate authority",
+                    icon: "checkmark.shield",
+                    ok: mkcert?.status == .available,
+                    value: mkcert?.status == .available ? "Ready" : "Missing"
+                )
+
+                divider()
+
+                let git = tool("Git")
+                row(
+                    "Git",
+                    detail: git?.version ?? "Version control",
+                    icon: "point.3.connected.trianglepath.dotted",
+                    ok: git?.status == .available,
+                    value: git?.status == .available ? "Ready" : "Missing"
+                )
+            }
+
+            Divider().overlay(Color.white.opacity(0.06))
+
+            HStack {
+                Text("Last check")
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Text(appState.environmentReport.generatedAt.formatted(date: .omitted, time: .shortened))
+            }
+            .font(.caption2)
+            .padding(.horizontal, 16)
+            .frame(height: 42)
         }
         .codeLabCard()
     }
-}
 
-@ViewBuilder
-private func cardHeader(_ title: String, action: String?, actionHandler: @escaping () -> Void) -> some View {
-    HStack {
-        Text(title).font(.system(size: 14, weight: .bold))
-        Spacer()
-        if let action {
-            Button(action, action: actionHandler)
-                .buttonStyle(.plain)
-                .font(.caption)
-                .foregroundStyle(.secondary)
+    private func runtimeRow(_ service: RuntimeService) -> some View {
+        let status = runtime(service)
+        let isRunning = status?.running == true
+        return row(
+            service.rawValue,
+            detail: status?.ports.isEmpty == false
+                ? "Ports " + (status?.ports.map(String.init).joined(separator: ", ") ?? "")
+                : (service == .apache ? "Web server" : "Database server"),
+            icon: service == .apache ? "globe" : "cylinder.fill",
+            ok: isRunning,
+            value: isRunning ? "Running" : "Stopped"
+        )
+    }
+
+    private func row(
+        _ name: String,
+        detail: String,
+        icon: String,
+        ok: Bool,
+        value: String
+    ) -> some View {
+        HStack(spacing: 11) {
+            Image(systemName: icon)
+                .frame(width: 22)
+                .foregroundStyle(ok ? Color.codeLabGreen : Color.orange)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name)
+                    .font(.system(size: 12, weight: .semibold))
+                Text(detail)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+
+            Spacer()
+
+            HStack(spacing: 5) {
+                Circle()
+                    .fill(ok ? Color.codeLabGreen : Color.orange)
+                    .frame(width: 6, height: 6)
+                Text(value)
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(ok ? Color.codeLabGreen : Color.orange)
+            }
+        }
+        .padding(.horizontal, 16)
+        .frame(minHeight: 56)
+    }
+
+    private func divider() -> some View {
+        Divider()
+            .overlay(Color.white.opacity(0.05))
+            .padding(.leading, 48)
+    }
+
+    private func runtime(_ service: RuntimeService) -> RuntimeServiceStatus? {
+        appState.runtimeStatuses.first { $0.service == service }
+    }
+
+    private func tool(_ name: String) -> ToolStatus? {
+        appState.environmentReport.tools.first {
+            $0.name.localizedCaseInsensitiveCompare(name) == .orderedSame
         }
     }
-    .padding(.horizontal, 15)
-    .frame(height: 44)
-    .background(Color.white.opacity(0.018))
+}
+
+private struct QuickToolsCard: View {
+    @EnvironmentObject private var appState: AppState
+
+    var body: some View {
+        HStack(spacing: 14) {
+            HStack(spacing: 11) {
+                Image(systemName: "bolt.fill")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(.yellow)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Quick Tools")
+                        .font(.headline)
+                    Text("Common developer actions")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            Spacer()
+
+            tool("Terminal", "terminal") {
+                appState.selectedSection = .terminal
+            }
+
+            tool("VS Code", "chevron.left.forwardslash.chevron.right") {
+                appState.selectedSection = .vscode
+            }
+
+            tool("Network", "wifi") {
+                appState.selectedSection = .network
+            }
+
+            tool("phpMyAdmin", "cylinder.split.1x2") {
+                openPHPMyAdmin()
+            }
+
+            tool("Logs", "doc.text") {
+                appState.selectedSection = .logs
+            }
+
+            tool("New Project", "folder.badge.plus") {
+                appState.selectedSection = .projects
+            }
+        }
+        .padding(16)
+        .codeLabCard()
+    }
+
+    private func tool(
+        _ title: String,
+        _ icon: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Image(systemName: icon)
+                    .foregroundStyle(Color.codeLabBlue)
+                Text(title)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.white)
+            }
+            .padding(.horizontal, 14)
+            .frame(height: 42)
+            .background(Color.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 9))
+            .overlay(
+                RoundedRectangle(cornerRadius: 9)
+                    .stroke(Color.white.opacity(0.055))
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func openPHPMyAdmin() {
+        #if canImport(AppKit)
+        if let url = URL(string: "http://localhost/phpmyadmin/") {
+            NSWorkspace.shared.open(url)
+        }
+        #endif
+    }
 }
