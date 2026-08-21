@@ -78,7 +78,7 @@ private struct CodeLabSidebar: View {
 
             HStack(spacing: 8) {
                 CodeLabMark(size: 22, showsTerminal: false)
-                Text("CodeLab 0.5.0")
+                Text("CodeLab 0.5.1")
                     .font(.caption.weight(.semibold))
                 Spacer()
                 Circle().fill(Color.codeLabGreen).frame(width: 7, height: 7)

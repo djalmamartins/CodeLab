@@ -408,6 +408,7 @@ public actor ProjectEngine {
 
 
 
+    @available(*, deprecated, message: "Use RuntimeManager to control Apache and MariaDB independently.")
     public func restartXAMPP(xamppRoot: String?) throws {
         guard let xamppRoot = xamppRoot ?? XAMPPDetector.detectRoot() else {
             throw ProjectEngineError.xamppNotFound
@@ -416,11 +417,11 @@ public actor ProjectEngine {
         guard FileManager.default.isExecutableFile(atPath: xampp) else {
             throw ProjectEngineError.toolMissing("XAMPP control script")
         }
+
         let script = """
         set -e
-        \(shellQuote(xampp)) stop
-        sleep 1
-        \(shellQuote(xampp)) start
+        \(shellQuote(xampp)) restartapache
+        \(shellQuote(xampp)) restartmysql
         """
         try runWithAdministratorPrivileges(script: script)
     }

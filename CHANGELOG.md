@@ -1,5 +1,12 @@
 # CodeLab Changelog
 
+## 0.5.1
+- Removed general XAMPP stop/start behavior from normal runtime handling.
+- Apache and MariaDB now restart independently.
+- ProFTPD is no longer touched by CodeLab web-stack actions.
+- Added regression coverage for full-XAMPP lifecycle commands.
+- Updated visible version to 0.5.1.
+
 ## 0.5.0
 - Added independent Apache and MariaDB runtime controls.
 - Added PID/listening-port verification after service actions.

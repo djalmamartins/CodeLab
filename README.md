@@ -1,4 +1,4 @@
-# CodeLab 0.5.0
+# CodeLab 0.5.1
 
 **Local Development Environment for macOS** built with Swift and SwiftUI.
 
@@ -200,3 +200,8 @@ Certificate files alone do not mean HTTPS is healthy; Project Doctor performs th
 ### Logs
 
 The Logs screen reads the latest Apache and MariaDB error logs directly from XAMPP, making service failures diagnosable without leaving CodeLab.
+
+
+## XAMPP service isolation fix — 0.5.1
+
+CodeLab now uses only service-specific XAMPP commands for Apache and MariaDB. ProFTPD is not touched by normal CodeLab runtime actions.

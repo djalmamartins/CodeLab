@@ -43,6 +43,11 @@ final class AppState: ObservableObject {
         }
         return FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Sites").path
     }
+    
+    private func updateProjectCreationProgress(_ step: ProjectCreationStep) {
+        projectCreationStep = step
+        projectCreationMessage = step.rawValue + "…"
+    }
 
     func createProject(_ project: LocalProject) async -> Bool {
         guard !isCreatingProject else { return false }
@@ -55,11 +60,8 @@ final class AppState: ObservableObject {
             let result = try await projectEngine.create(
                 project: project,
                 xamppRoot: environmentReport.xamppRoot
-            ) { [weak self] step in
-                await MainActor.run {
-                    self?.projectCreationStep = step
-                    self?.projectCreationMessage = step.rawValue + "…"
-                }
+            ) { step in
+                await self.updateProjectCreationProgress(step)
             }
             await refreshEnvironment()
             projectCreationStep = .complete
@@ -86,16 +88,20 @@ final class AppState: ObservableObject {
 
         do {
             try await runtimeManager.restart(.apache, xamppRoot: environmentReport.xamppRoot)
-            try? await Task.sleep(nanoseconds: 500_000_000)
+            try? await Task.sleep(nanoseconds: 700_000_000)
+
             try await runtimeManager.restart(.mariaDB, xamppRoot: environmentReport.xamppRoot)
             try? await Task.sleep(nanoseconds: 700_000_000)
+
             await refreshRuntimeStatuses()
 
-            let apache = runtimeStatuses.first { $0.service == .apache }?.running == true
-            let maria = runtimeStatuses.first { $0.service == .mariaDB }?.running == true
-            serviceActionMessage = "Web stack: Apache \(apache ? "running" : "stopped"), MariaDB \(maria ? "running" : "stopped")."
+            let apacheRunning = runtimeStatuses.first { $0.service == .apache }?.running == true
+            let mariaRunning = runtimeStatuses.first { $0.service == .mariaDB }?.running == true
+
+            serviceActionMessage =
+                "Apache: \(apacheRunning ? "running" : "stopped") • MariaDB: \(mariaRunning ? "running" : "stopped")"
         } catch {
-            serviceActionMessage = "Web stack restart failed: \(error.localizedDescription)"
+            serviceActionMessage = "Could not restart web stack: \(error.localizedDescription)"
             await refreshRuntimeStatuses()
         }
     }
