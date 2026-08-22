@@ -4,8 +4,8 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-echo "CodeLab 0.9.20 Release Preflight"
-echo "================================"
+echo "CodeLab 1.0.0 RC Release Preflight"
+echo "=================================="
 
 echo "→ Package description"
 swift package describe >/dev/null
@@ -26,6 +26,7 @@ test -f Sources/CodeLab/Resources/Brand/codelab-mark.svg
 echo "→ Repository hygiene"
 grep -Eq '^dist/$' .gitignore
 grep -Eq '^\*\.dmg$' .gitignore
+grep -Eq '^\*\.app/$' .gitignore
 
 echo "→ Deferred modules hidden from primary navigation"
 if grep -n 'primarySections' -A5 Sources/CodeLab/App/RootView.swift | grep -Eq '\.services|\.network'; then
@@ -44,6 +45,12 @@ if grep -RIn \
   exit 1
 fi
 
+echo "→ 1.0 documentation"
+test -f README.md
+test -f docs/INSTALLATION.md
+test -f docs/UNINSTALL.md
+test -f docs/RELEASE_CHECKLIST_1.0.md
+
 echo "→ Native app bundle"
 "$ROOT/scripts/build-app.sh"
 
@@ -51,12 +58,12 @@ test -x dist/CodeLab.app/Contents/MacOS/CodeLab
 test -f dist/CodeLab.app/Contents/Info.plist
 test -f dist/CodeLab.app/Contents/Resources/CodeLab.icns
 
-if command -v plutil >/dev/null; then
-  test "$(plutil -extract CFBundleShortVersionString raw dist/CodeLab.app/Contents/Info.plist)" = "0.9.20"
-  test "$(plutil -extract CFBundleVersion raw dist/CodeLab.app/Contents/Info.plist)" = "920"
-fi
+test "$(plutil -extract CFBundleShortVersionString raw dist/CodeLab.app/Contents/Info.plist)" = "1.0.0"
+test "$(plutil -extract CFBundleVersion raw dist/CodeLab.app/Contents/Info.plist)" = "1000"
+
+codesign --verify --deep --strict --verbose=2 dist/CodeLab.app
 
 echo
-echo "✓ CodeLab 0.9.20 preflight passed"
+echo "✓ CodeLab 1.0.0 RC preflight passed"
 echo "  App: $ROOT/dist/CodeLab.app"
 echo "  Next: ./scripts/build-dmg.sh"

@@ -1,338 +1,129 @@
-# CodeLab 0.9.0
+# CodeLab
 
-**Local Development Environment for macOS** built with Swift and SwiftUI.
+**CodeLab** is a native macOS local-development manager for projects hosted with XAMPP.
 
-CodeLab is a native macOS interface for managing local development environments. The first integration target is XAMPP, while the architecture keeps service integrations isolated so Homebrew PHP, Nginx, Docker and other stacks can be added later.
+Version: **1.0.0 Release Candidate**  
+Platform: **macOS 13+**  
+Runtime: **Swift / SwiftUI**
 
-## Current visual milestone
+## What CodeLab manages
 
-Version 0.3.0 implements the approved CodeLab visual direction as real SwiftUI components rather than a static mockup.
+CodeLab is focused on the local project workflow:
 
-The dashboard now includes:
+- discovers projects under the configured XAMPP `htdocs`;
+- integrates existing projects without replacing source code;
+- creates `www.<project>.lab` development domains;
+- supports project subdomains;
+- creates and repairs mkcert HTTPS certificates;
+- creates and associates MariaDB databases;
+- initializes and inspects Git repositories;
+- detects real project DocumentRoots;
+- creates safe `.htaccess` defaults when needed;
+- provides Project Doctor diagnostics and Protected Repair;
+- creates configuration backups before risky managed changes;
+- monitors Apache and MariaDB runtime state;
+- opens projects in Finder, Terminal, VS Code or browser.
 
-- CodeLab logo/wordmark generated with native SwiftUI shapes;
-- branded sidebar and top toolbar;
-- welcome banner;
-- Apache, MariaDB, PHP, HTTPS and DNS cards;
-- automatic project discovery from XAMPP `htdocs`;
-- `.lab` URL and `_db` database conventions;
-- System Health panel backed by the environment scanner;
-- Quick Actions;
-- project templates;
-- redesigned Projects and Settings screens.
+Interactive Services control and LAN Network Mode are intentionally deferred beyond 1.0.
 
-## Default conventions
+## Requirements
 
-For a project called `organic`:
+- macOS 13 or newer
+- XAMPP for macOS
+- Homebrew recommended
+- mkcert
+- dnsmasq
+- Git
+- Visual Studio Code optional
 
-- URL: `https://organic.lab`
-- Database: `organic_db`
-- XAMPP path: `/Applications/XAMPP/xamppfiles/htdocs/organic`
-- Preferred Document Root: `public`
-- HTTPS: enabled by default
-- Git: enabled by default
-
-## Project structure
-
-```text
-CodeLab/
-├── Package.swift
-├── Sources/
-│   ├── CodeLab/
-│   │   ├── App/
-│   │   ├── DesignSystem/
-│   │   └── Features/
-│   └── CodeLabCore/
-│       ├── Integrations/
-│       ├── Models/
-│       ├── Services/
-│       └── Utilities/
-├── Tests/
-└── docs/
-    ├── ARCHITECTURE.md
-    ├── DEVELOPMENT.md
-    ├── PRIVILEGED_HELPER.md
-    ├── ROADMAP.md
-    ├── SECURITY.md
-    ├── brand-reference.png
-    └── design-reference.png
-```
-
-## Open in Xcode
-
-On macOS, open `Package.swift` with Xcode and run the `CodeLab` executable target.
-
-The UI target requires macOS because SwiftUI/AppKit are Apple frameworks. `CodeLabCore` has no SwiftUI dependency and can be validated separately.
-
-## Validation
-
-For this package revision:
-
-- all SwiftUI source files pass Swift parser validation;
-- `CodeLabCore` builds successfully with Swift 6 in the validation environment;
-- full SwiftUI compilation must be performed in Xcode on macOS.
-
-## Next milestone — 0.3 Project Engine
-
-The next milestone will turn the project preview into actual environment provisioning:
-
-- create and import projects;
-- `*.lab` wildcard DNS;
-- mkcert certificates;
-- Apache VirtualHosts;
-- MariaDB `{project}_db` creation;
-- `.env` generation;
-- Git initialization;
-- safe privileged helper;
-- configuration backups and rollback.
-
-
-## Project Discovery & Adoption — 0.3.1
-
-- Recent Projects now looks for a project favicon (`favicon.svg`, `favicon.png`, `favicon.ico` or `apple-touch-icon.png`) in the document root and project root.
-- Projects created by CodeLab receive `.codelab.json` metadata and are shown as **Managed**.
-- Existing folders without metadata are shown as **Detected**.
-- **Integrate** adopts an existing project without replacing its source code. It creates only missing local integration pieces: `.env`, Git repository, `{project}_db`, mkcert certificate, Apache VirtualHost and `.codelab.json`.
-- **Refresh** rescans `htdocs` and updates favicons/status.
-- Existing `.env` files are preserved during integration.
-
-
-## Permission & DocumentRoot Repair — 0.3.2
-
-CodeLab now normalizes safe web permissions when creating, integrating or repairing a project:
-
-- owner: read/write and directory traversal;
-- Apache/other local users: read and directory traversal;
-- **CodeLab does not use `chmod 777`.**
-
-Equivalent permission policy:
+## Development
 
 ```bash
-chmod -R u+rwX,go+rX <project>
+cd ~/Documents/CodeLab
+swift run CodeLab
 ```
 
-CodeLab also detects the real web entry point by looking for `index.php`, `index.html` or `index.htm` in `public/`, `web/`, `www/`, `htdocs/` and the project root. This repairs projects that previously received an incorrect `/public` DocumentRoot.
+For a clean build:
 
-Managed projects now display **Repair**, which safely reapplies permissions, database/SSL checks and Apache VirtualHost configuration.
+```bash
+rm -rf .build
+swift run CodeLab
+```
 
+## Release validation
 
-## XAMPP Defaults & .htaccess — 0.3.3
+Run the complete local release gate:
 
-CodeLab now hides standard XAMPP infrastructure folders from project discovery, including:
+```bash
+chmod +x scripts/*.sh
+./scripts/release-preflight.sh
+```
 
-- `dashboard`
-- `img`
-- `webalizer`
-- `xampp`
-- `licenses`
-- `applications`
-- `phpmyadmin`
-- `cgi-bin`
-- `icons`
-- `manual`
+The preflight checks:
 
-New projects receive a `.htaccess` in the active DocumentRoot. Existing projects receive one only when no `.htaccess` already exists, so CodeLab never overwrites a project's current rewrite/security rules.
+- package description;
+- CodeLabCore debug build;
+- production application build;
+- complete Swift test suite;
+- official brand resources;
+- repository hygiene;
+- hidden/deferred modules;
+- unsafe process commands;
+- native `CodeLab.app` creation;
+- Info.plist metadata;
+- app signature verification.
 
-The generated `.htaccess` disables directory listing and enables a safe `index.php` front-controller fallback only when an `index.php` exists.
+## Build the macOS application
 
+```bash
+./scripts/build-app.sh
+```
 
-## Runtime, Starter Index & Git — 0.4.0
+Output:
 
-- Integrate/Repair creates a minimal `index.php` only when the active DocumentRoot has no `index.php`, `index.html` or `index.htm`.
-- Added **Restart XAMPP** quick action. macOS requests administrator authorization; CodeLab does not retain root privileges.
-- Added per-project **Git** action: initializes the repository when needed, stages files and creates `Initial CodeLab setup` when Git user identity is already configured.
-- CodeLab does not silently change global `user.name` or `user.email`.
-- Remote GitHub/GitLab publishing is intentionally separate from local Git initialization because it requires repository destination and authentication.
+```text
+dist/CodeLab.app
+```
 
+## Build the DMG
 
-## Git repository — 0.4.1
+```bash
+./scripts/build-dmg.sh
+```
 
-The CodeLab source is now prepared to be maintained as a Git repository.
+Output:
 
-- default branch: `main`;
-- SwiftPM/Xcode/macOS build artifacts are ignored;
-- `.env`, certificates and private keys are ignored;
-- release tags follow `vX.Y.Z`;
-- Git workflow is documented in `docs/GIT_WORKFLOW.md`.
+```text
+dist/CodeLab-1.0.0-RC.dmg
+```
 
-CodeLab-managed projects may also use Git independently; the CodeLab repository and each managed project's repository remain separate.
+## Signing
 
+Without a Developer ID certificate, CodeLab uses an ad-hoc signature for local testing.
 
-## Runtime & Diagnostics — 0.5.0
+For a public release, set a Developer ID identity:
 
-CodeLab now follows an **Apply → Validate → Verify → Report** runtime policy.
+```bash
+export CODELAB_SIGN_IDENTITY="Developer ID Application: Your Name (TEAMID)"
+./scripts/build-app.sh
+```
 
-### Services
+Public distribution additionally requires Apple notarization.
 
-- Apache and MariaDB are controlled independently.
-- Start / Stop / Restart actions are available from the Services screen.
-- Runtime checks inspect process IDs and listening ports.
-- The legacy Web Stack restart no longer touches ProFTPD.
+## Safety
 
-### Project Doctor
+CodeLab avoids broad process termination commands and verifies XAMPP ownership before any PID-scoped fallback operation.
 
-Each project can run end-to-end diagnostics for:
+Project source code and MariaDB data are not silently deleted by Repair or Backup/Restore.
 
-- project directory;
-- real DocumentRoot entry point;
-- `.htaccess`;
-- readable permissions;
-- Git repository;
-- `.codelab.json`;
-- local certificate + private key;
-- Apache VirtualHost;
-- `{project}_db`;
-- `.lab` DNS resolution;
-- trusted HTTPS response using the actual local endpoint.
+See:
 
-A failed Doctor report can invoke **Repair Everything**, which reuses CodeLab's safe integration/repair pipeline.
+- `docs/INSTALLATION.md`
+- `docs/UNINSTALL.md`
+- `docs/SECURITY.md`
+- `docs/RELEASE_CHECKLIST_1.0.md`
+- `CHANGELOG.md`
 
-### Certificates
+## Repository
 
-The Certificates screen shows:
-
-- mkcert availability;
-- local CA root;
-- CodeLab certificate/key presence per project.
-
-Certificate files alone do not mean HTTPS is healthy; Project Doctor performs the end-to-end verification.
-
-### Logs
-
-The Logs screen reads the latest Apache and MariaDB error logs directly from XAMPP, making service failures diagnosable without leaving CodeLab.
-
-
-## XAMPP service isolation fix — 0.5.1
-
-CodeLab now uses only service-specific XAMPP commands for Apache and MariaDB. ProFTPD is not touched by normal CodeLab runtime actions.
-
-
-## Developer Tools — 0.6.0
-
-### Databases
-The Databases module is now functional:
-- lists MariaDB databases;
-- identifies protected system databases;
-- creates databases;
-- deletes non-system databases;
-- imports `.sql`;
-- exports `.sql`;
-- opens XAMPP phpMyAdmin.
-
-### Certificates
-Project certificates can be regenerated from the SSL screen. CodeLab recreates the mkcert certificate, updates the Apache VirtualHost, validates Apache configuration and restarts Apache.
-
-### Templates
-New Project now supports:
-- Empty Project
-- Basic PHP
-- Organic UI starter
-- MovesOS starter
-- PHP API starter
-
-Templates define starter project structure; they do not download external frameworks.
-
-### Terminal and VS Code
-The corresponding sidebar modules now list detected projects and open the selected project directly in Terminal or Visual Studio Code.
-
-
-## Git & Official Brand Assets — 0.7.0
-
-### Official SVG brand
-The temporary SwiftUI-drawn CodeLab mark was removed. The application now packages and renders the official SVG assets:
-
-- `codelab-mark.svg`
-- `codelab-logo.svg`
-- `codelab-logo-mono.svg`
-
-Swift Package Manager processes `Sources/CodeLab/Resources`, and the Design System loads the SVG files from `Bundle.module`.
-
-### Git module
-CodeLab now includes a dedicated Git screen for each detected project:
-
-- repository detection;
-- current branch;
-- working-tree changes;
-- last commit;
-- ahead/behind counters when an upstream exists;
-- configure/update `origin`;
-- commit all current changes;
-- fetch;
-- pull with fast-forward only;
-- push and first upstream setup.
-
-Authentication remains delegated to the user's normal Git/SSH configuration. CodeLab does not store GitHub/GitLab passwords or tokens.
-
-
-## Canonical WWW & Subdomains — 0.8.0
-
-CodeLab now enforces a canonical local-domain convention:
-
-- project base domain: `organic.lab`;
-- canonical application URL: `https://www.organic.lab`;
-- `http://organic.lab` and `https://organic.lab` redirect to the canonical `www` host;
-- `http://www.organic.lab` upgrades to HTTPS;
-- registered subdomains such as `api.organic.lab`, `admin.organic.lab` and `docs.organic.lab` preserve their hostname and use HTTPS.
-
-The existing dnsmasq `.lab` wildcard resolves subdomains to `127.0.0.1`. CodeLab stores the project's registered subdomain labels in `.codelab.json` and generates the corresponding Apache `ServerAlias` entries.
-
-Certificates include:
-
-- `organic.lab`
-- `www.organic.lab`
-- `*.organic.lab`
-
-so first-level project subdomains are covered by the same CodeLab-managed mkcert certificate.
-
-
-## Browser Toolbar & Diagnostics — 0.9.0
-
-### Updated official brand
-The three supplied CodeLab SVG assets were replaced in the packaged brand resource directory. The sidebar uses the official horizontal logo and mark; the top toolbar no longer repeats the CodeLab logo.
-
-### Browser-style quick toolbar
-The previous Dashboard **Quick Actions** card was removed. Its workflows now live in a browser-like horizontal toolbar at the top of the application.
-
-Available tabs/actions include:
-
-- New Project
-- Projects
-- Domains
-- Databases
-- SSL
-- Git
-- Doctor
-- Terminal
-- VS Code
-- Logs
-- Services
-- phpMyAdmin
-
-The current module is visually represented as the active tab. The toolbar scrolls horizontally when the window is narrower.
-
-### Diagnostics
-Project Doctor now also has a dedicated Diagnostics module:
-- Run Doctor per project;
-- Run All projects;
-- view all checks in one place;
-- Repair projects with detected issues.
-
-This complements the smaller Project Doctor controls already available from Projects.
-
-
-## LAN Network Mode — 0.9.5
-
-CodeLab can expose individual projects to other devices on the same local network.
-
-Example:
-
-- Mac local development URL: `https://www.organic.lab`
-- LAN testing URL: `http://192.168.2.165:8081`
-
-Each enabled project receives its own available port. CodeLab writes a dedicated Apache `Listen` + `VirtualHost` entry, restarts Apache, verifies that the port is listening and performs a local HTTP probe before reporting the project as ready.
-
-The Network screen includes a QR Code, making it easy to open the project from iPhone, iPad, Android or another computer.
-
-LAN access is deliberately HTTP by default. The existing mkcert CA is trusted only on the development Mac unless installed separately on another device; using HTTP avoids certificate warnings during cross-device responsive testing.
-
-Network Mode is opt-in and disabled for every project by default. It is intended only for trusted private LANs. Do not expose CodeLab LAN ports through router port forwarding.
+Generated application bundles and DMGs belong in `dist/` and are ignored by Git.

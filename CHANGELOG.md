@@ -1,5 +1,15 @@
 # CodeLab Changelog
 
+## 1.0.0 Release Candidate
+- Promoted the stabilized 0.9.x codebase to the 1.0 release-candidate line.
+- Froze the 1.0 feature scope.
+- Consolidated the README around the actual 1.0 product behavior and release workflow.
+- Added optional Developer ID signing support while preserving ad-hoc local RC signing.
+- Added optional notarization/stapling workflow for public macOS distribution.
+- Added a formal 1.0 release checklist.
+- Updated application metadata to version 1.0.0 / build 1000.
+- Interactive Services control and LAN Network Mode remain deferred beyond 1.0.
+
 ## 0.9.20
 - Added final pre-1.0 polish and repository hygiene.
 - Added generated release artifacts to `.gitignore`.

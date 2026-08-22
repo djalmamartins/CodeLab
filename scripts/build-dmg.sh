@@ -4,9 +4,9 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-VERSION="0.9.20"
+VERSION="1.0.0"
 APP="$ROOT/dist/CodeLab.app"
-DMG="$ROOT/dist/CodeLab-$VERSION.dmg"
+DMG="$ROOT/dist/CodeLab-$VERSION-RC.dmg"
 
 if [[ "$(uname -s)" != "Darwin" ]]; then
   echo "DMG generation requires macOS."
@@ -26,7 +26,7 @@ cp -R "$APP" "$STAGE/CodeLab.app"
 ln -s /Applications "$STAGE/Applications"
 
 hdiutil create \
-  -volname "CodeLab $VERSION" \
+  -volname "CodeLab $VERSION RC" \
   -srcfolder "$STAGE" \
   -ov \
   -format UDZO \
