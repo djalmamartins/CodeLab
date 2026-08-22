@@ -2,7 +2,7 @@
 
 **CodeLab** is a native macOS local-development manager for projects hosted with XAMPP.
 
-Version: **1.0.0 Release Candidate**  
+Version: **1.0.0**  
 Platform: **macOS 13+**  
 Runtime: **Swift / SwiftUI**
 
@@ -94,7 +94,7 @@ dist/CodeLab.app
 Output:
 
 ```text
-dist/CodeLab-1.0.0-RC.dmg
+dist/CodeLab-1.0.0.dmg
 ```
 
 ## Signing

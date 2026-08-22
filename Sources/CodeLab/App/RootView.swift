@@ -103,7 +103,7 @@ private struct CodeLabSidebar: View {
                     Text("System Status")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.white)
-                    Text("CodeLab 1.0.0 RC")
+                    Text("CodeLab 1.0.0")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }

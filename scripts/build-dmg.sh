@@ -6,7 +6,7 @@ cd "$ROOT"
 
 VERSION="1.0.0"
 APP="$ROOT/dist/CodeLab.app"
-DMG="$ROOT/dist/CodeLab-$VERSION-RC.dmg"
+DMG="$ROOT/dist/CodeLab-$VERSION.dmg"
 
 if [[ "$(uname -s)" != "Darwin" ]]; then
   echo "DMG generation requires macOS."
@@ -26,7 +26,7 @@ cp -R "$APP" "$STAGE/CodeLab.app"
 ln -s /Applications "$STAGE/Applications"
 
 hdiutil create \
-  -volname "CodeLab $VERSION RC" \
+  -volname "CodeLab $VERSION" \
   -srcfolder "$STAGE" \
   -ov \
   -format UDZO \

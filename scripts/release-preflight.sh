@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-echo "CodeLab 1.0.0 RC Release Preflight"
+echo "CodeLab 1.0.0 Release Preflight"
 echo "=================================="
 
 echo "→ Package description"
@@ -64,6 +64,6 @@ test "$(plutil -extract CFBundleVersion raw dist/CodeLab.app/Contents/Info.plist
 codesign --verify --deep --strict --verbose=2 dist/CodeLab.app
 
 echo
-echo "✓ CodeLab 1.0.0 RC preflight passed"
+echo "✓ CodeLab 1.0.0 preflight passed"
 echo "  App: $ROOT/dist/CodeLab.app"
 echo "  Next: ./scripts/build-dmg.sh"

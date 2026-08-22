@@ -66,5 +66,4 @@
 - [ ] generated `dist/` artifacts are not tracked
 - [ ] working tree is clean
 - [ ] final commit created
-- [ ] tag `v1.0.0-rc.1` created for RC
-- [ ] after RC acceptance, final tag `v1.0.0` created
+- [ ] final tag `v1.0.0` created

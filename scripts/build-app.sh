@@ -70,7 +70,7 @@ if [[ -n "$SIGN_IDENTITY" ]]; then
     --sign "$SIGN_IDENTITY" \
     "$APP_DIR"
 else
-  echo "→ Ad-hoc signing for local RC testing"
+  echo "→ Ad-hoc signing for local testing"
   codesign --force --deep --sign - "$APP_DIR"
 fi
 

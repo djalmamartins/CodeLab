@@ -5,7 +5,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
 PROFILE="${CODELAB_NOTARY_PROFILE:-}"
-DMG="${1:-$ROOT/dist/CodeLab-1.0.0-RC.dmg}"
+DMG="${1:-$ROOT/dist/CodeLab-1.0.0.dmg}"
 
 if [[ "$(uname -s)" != "Darwin" ]]; then
   echo "Notarization requires macOS."

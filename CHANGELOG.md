@@ -1,5 +1,13 @@
 # CodeLab Changelog
 
+## 1.0.0
+- Promoted the validated release-candidate codebase to the first stable CodeLab release.
+- Removed RC labels from application metadata, preflight output and DMG naming.
+- Final DMG name is `CodeLab-1.0.0.dmg`.
+- Stable application metadata is version 1.0.0 / build 1000.
+- Preserved optional Developer ID signing and notarization workflows.
+- Interactive Services control and LAN Network Mode remain deferred beyond 1.0.
+
 ## 1.0.0 Release Candidate
 - Promoted the stabilized 0.9.x codebase to the 1.0 release-candidate line.
 - Froze the 1.0 feature scope.
