@@ -151,6 +151,14 @@ struct ProjectDetailView: View {
                             Task { await model.createDatabase(for: project) }
                         }
                     }
+                    Toggle("Abrir \(project.domain) no www", isOn: Binding(
+                        get: { project.preferWWW == true },
+                        set: { newValue in
+                            var updated = project
+                            updated.preferWWW = newValue ? true : nil
+                            Task { await model.update(updated) }
+                        }
+                    ))
                     Button("Terminal do Mac nesta pasta", systemImage: "apple.terminal") { model.openInTerminal(project.folderURL) }
                     Button("Gerar configuração de novo", systemImage: "arrow.triangle.2.circlepath") {
                         Task { await model.update(project) }

@@ -16,6 +16,7 @@ Uso: codelab-cli <comando>
   adopt-docker <nome> --upstream http://container:80 --network <rede> [--path <pasta>] [--websocket]
                                      Registra um app com ambiente Docker próprio (só domínio, HTTPS e proxy)
   domain <nome> add|remove <dominio> Domínio extra, ex.: domain talk add talk.connect.lab
+  www <nome> on|off                  <nome>.lab redireciona para www.<nome>.lab
   list                               Lista os projetos
   remove <nome>                      Tira o projeto do CodeLab (não apaga arquivos nem banco)
   shell <nome>                       Abre um shell dentro do container do projeto
@@ -126,6 +127,15 @@ do {
         printReport(try await service.setExtraDomains(domains, for: project))
         let current = service.projects.first(where: { $0.id == project.id })?.extraDomains ?? []
         print("Domínios extras de \(project.name): \(current.isEmpty ? "nenhum" : current.joined(separator: ", "))")
+
+    case "www":
+        guard args.count > 2, ["on", "off"].contains(args[2]),
+              var project = service.projects.first(where: { $0.name == args[1] }) else {
+            print(usage); exit(1)
+        }
+        project.preferWWW = args[2] == "on" ? true : nil
+        printReport(try await service.update(project))
+        print(args[2] == "on" ? "\(project.domain) agora vai para www.\(project.domain)" : "\(project.domain) responde direto")
 
     case "list":
         for project in service.projects {

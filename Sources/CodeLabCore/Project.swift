@@ -49,6 +49,8 @@ public struct Project: Codable, Identifiable, Hashable, Sendable {
     public var websocket: Bool?
     /// Domínios a mais, fora do padrão <nome>.lab (ex.: talk.connect.lab).
     public var extraDomains: [String]?
+    /// <nome>.lab redireciona para www.<nome>.lab (apps que só respondem no www, como o Realizze).
+    public var preferWWW: Bool?
 
     public var isDockerApp: Bool { upstream != nil }
 

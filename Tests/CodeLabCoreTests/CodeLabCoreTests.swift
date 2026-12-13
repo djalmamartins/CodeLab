@@ -316,4 +316,16 @@ final class DockerAppTests: XCTestCase {
         XCTAssertEqual(GitInfo(remote: "https://github.com/djalmamartins/CodeLab", branch: nil, changedFiles: 0).shortName, "djalmamartins/CodeLab")
         XCTAssertNil(GitInfo(remote: nil, branch: nil, changedFiles: 0).webURL)
     }
+
+    func testPreferWWWRedirect() throws {
+        var project = Project(name: "realizze", path: "/p/realizze", documentRoot: "public")
+        XCTAssertFalse(try VirtualHostBuilder.configuration(for: project, hasCertificate: true).contains("www.realizze.lab%1"))
+        project.preferWWW = true
+        let conf = try VirtualHostBuilder.configuration(for: project, hasCertificate: true, httpsPort: 443)
+        XCTAssertTrue(conf.contains("RewriteCond %{HTTP_HOST} ^realizze\\.lab(:[0-9]+)?$ [NC]"))
+        XCTAssertTrue(conf.contains("RewriteRule ^ https://www.realizze.lab%1%{REQUEST_URI} [R=302,L]"))
+        let plain = try VirtualHostBuilder.configuration(for: { var p = Project(name: "a-b", path: "/p", documentRoot: ""); p.preferWWW = true; return p }(), hasCertificate: false)
+        XCTAssertTrue(plain.contains("^a\\-b\\.lab"))
+        XCTAssertTrue(plain.contains("http://www.a-b.lab%1"))
+    }
 }

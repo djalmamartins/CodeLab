@@ -139,6 +139,13 @@ public final class ProjectService: @unchecked Sendable {
             database: createDatabase ? (databaseName ?? ProjectName.databaseName(for: projectName)) : nil
         )
         try VirtualHostBuilder.validate(path: project.documentRootPath)
+        // Pasta vazia daria 403: ganha a página de boas-vindas (só quando não há nenhum arquivo).
+        let fm = FileManager.default
+        let root = URL(fileURLWithPath: project.documentRootPath, isDirectory: true)
+        let contents = (try? fm.contentsOfDirectory(atPath: root.path))?.filter { $0 != ".DS_Store" }
+        if contents?.isEmpty == true {
+            try? Self.welcomePage(for: project).write(to: root.appendingPathComponent("index.php"), atomically: true, encoding: .utf8)
+        }
         try register(project)
         let report = try await apply(project, createDatabase: createDatabase)
         return (project, report)

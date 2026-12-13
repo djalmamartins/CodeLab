@@ -19,6 +19,16 @@ public enum VirtualHostBuilder {
         } else {
             try validate(path: project.documentRootPath)
         }
+        func wwwRedirect(_ scheme: String) -> String {
+            guard project.preferWWW == true else { return "" }
+            let escaped = project.name.replacingOccurrences(of: "-", with: "\\-")
+            return """
+                RewriteEngine On
+                RewriteCond %{HTTP_HOST} ^\(escaped)\\.lab(:[0-9]+)?$ [NC]
+                RewriteRule ^ \(scheme)://www.\(project.domain)%1%{REQUEST_URI} [R=302,L]
+
+            """
+        }
         let names = """
             ServerName \(project.domain)
             ServerAlias \(project.aliases.joined(separator: " "))
@@ -39,7 +49,7 @@ public enum VirtualHostBuilder {
             # Gerado pelo CodeLab para \(project.name). Alterações manuais serão sobrescritas.
             \(worker)<VirtualHost *:80>
             \(names)
-            \(site)
+            \(wwwRedirect("http"))\(site)
             </VirtualHost>
 
             """
@@ -59,7 +69,7 @@ public enum VirtualHostBuilder {
             SSLEngine on
             SSLCertificateFile "\(containerCertsDirectory)/\(project.name).pem"
             SSLCertificateKeyFile "\(containerCertsDirectory)/\(project.name)-key.pem"
-        \(project.upstream == nil ? site : proxyBody(for: project, secure: true, port: httpsPort))
+        \(wwwRedirect("https"))\(project.upstream == nil ? site : proxyBody(for: project, secure: true, port: httpsPort))
         </VirtualHost>
 
         """
