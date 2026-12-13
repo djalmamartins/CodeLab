@@ -82,6 +82,11 @@ final class AppModel {
             errorMessage = "Não foi possível preparar o ambiente: \(error.localizedDescription)"
         }
         await refresh()
+        // Mantém o status (janela e barra de menus) atualizado mesmo quando o ambiente muda por fora.
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(20))
+            if activity == nil { await refresh() }
+        }
     }
 
     func refresh() async {

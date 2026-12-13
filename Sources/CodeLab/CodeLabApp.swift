@@ -34,5 +34,14 @@ struct CodeLabApp: App {
             SettingsView()
                 .environment(model)
         }
+
+        // Fica na barra de menus enquanto o app está aberto; o frasco cheio indica ambiente rodando.
+        MenuBarExtra {
+            MenuBarContent()
+                .environment(model)
+        } label: {
+            Image(systemName: model.isEnvironmentRunning ? "flask.fill" : "flask")
+        }
+        .menuBarExtraStyle(.menu)
     }
 }
