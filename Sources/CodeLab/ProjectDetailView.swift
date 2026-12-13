@@ -10,6 +10,7 @@ struct ProjectDetailView: View {
     @State private var confirmingRemoval = false
     @State private var editingDomains = false
     @State private var domainsDraft = ""
+    @State private var git: GitInfo?
 
     enum Tab: String, CaseIterable, Identifiable {
         case files = "Arquivos"
@@ -48,6 +49,7 @@ struct ProjectDetailView: View {
                 LogView(file: model.service.paths.logsDirectory.appendingPathComponent("\(project.name)-error.log"))
             }
         }
+        .task(id: project.path) { git = await GitInfo.read(folder: project.folderURL) }
         .navigationTitle(project.name)
         .navigationSubtitle(project.domain)
         .onChange(of: phpVersion) { _, newValue in
@@ -193,6 +195,26 @@ struct ProjectDetailView: View {
                 .fixedSize()
                 .disabled(model.activity != nil)
             }
+            }
+            GridRow {
+                Text("Git").foregroundStyle(.secondary)
+                if let git {
+                    HStack(spacing: 8) {
+                        if let url = git.webURL, let name = git.shortName {
+                            Link(name, destination: url)
+                        } else {
+                            Text(git.remote == nil ? "Sem repositório remoto" : (git.remote ?? ""))
+                        }
+                        if let branch = git.branch {
+                            Label(branch, systemImage: "arrow.triangle.branch").foregroundStyle(.secondary)
+                        }
+                        Text(git.changedFiles == 0 ? "sem alterações" : "\(git.changedFiles) \(git.changedFiles == 1 ? "alteração" : "alterações") não salvas no Git")
+                            .foregroundStyle(git.changedFiles == 0 ? Color.secondary : Color.orange)
+                    }
+                    .textSelection(.enabled)
+                } else {
+                    Text("A pasta não é um repositório Git").foregroundStyle(.secondary)
+                }
             }
             GridRow {
                 Text("Outros domínios").foregroundStyle(.secondary)

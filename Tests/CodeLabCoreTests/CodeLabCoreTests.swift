@@ -309,4 +309,11 @@ final class DockerAppTests: XCTestCase {
         let settings = try JSONDecoder().decode(CodeLabSettings.self, from: Data(json.utf8))
         XCTAssertEqual(settings.aiPermissionLevel, .ask)
     }
+
+    func testGitWebURL() {
+        XCTAssertEqual(GitInfo(remote: "git@github.com:djalmamartins/talk.git", branch: nil, changedFiles: 0).webURL?.absoluteString, "https://github.com/djalmamartins/talk")
+        XCTAssertEqual(GitInfo(remote: "https://user:tok@github.com/djalmamartins/realizze.git", branch: nil, changedFiles: 0).webURL?.absoluteString, "https://github.com/djalmamartins/realizze")
+        XCTAssertEqual(GitInfo(remote: "https://github.com/djalmamartins/CodeLab", branch: nil, changedFiles: 0).shortName, "djalmamartins/CodeLab")
+        XCTAssertNil(GitInfo(remote: nil, branch: nil, changedFiles: 0).webURL)
+    }
 }
