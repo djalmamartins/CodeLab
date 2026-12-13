@@ -49,11 +49,35 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>LSMinimumSystemVersion</key><string>26.0</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>NSRemovableVolumesUsageDescription</key><string>O CodeLab lê as pastas dos seus projetos para mostrar os arquivos e criar os sites.</string>
+  <key>NSNetworkVolumesUsageDescription</key><string>O CodeLab lê as pastas dos seus projetos para mostrar os arquivos e criar os sites.</string>
+  <key>NSDocumentsFolderUsageDescription</key><string>O CodeLab lê as pastas dos seus projetos para mostrar os arquivos e criar os sites.</string>
+  <key>NSDesktopFolderUsageDescription</key><string>O CodeLab lê as pastas dos seus projetos para mostrar os arquivos e criar os sites.</string>
+  <key>NSDownloadsFolderUsageDescription</key><string>O CodeLab lê as pastas dos seus projetos para mostrar os arquivos e criar os sites.</string>
+  <key>NSAppleEventsUsageDescription</key><string>O CodeLab abre o Terminal e o editor nas pastas dos projetos.</string>
   ${ICON_LINE}
 </dict>
 </plist>
 PLIST
 
-codesign --force --deep --sign - "$APP"
+# Assinatura: use uma identidade estável para o macOS lembrar as permissões entre builds.
+# Ordem: CODELAB_SIGN_IDENTITY > "CodeLab Local" (scripts/create-signing-identity.sh) > Apple Development > ad-hoc.
+IDENTITY="${CODELAB_SIGN_IDENTITY:-}"
+if [ -z "$IDENTITY" ]; then
+  IDENTITIES="$(security find-identity -v -p codesigning 2>/dev/null || true)"
+  if echo "$IDENTITIES" | grep -q '"CodeLab Local"'; then
+    IDENTITY="CodeLab Local"
+  elif echo "$IDENTITIES" | grep -q '"Apple Development'; then
+    IDENTITY="$(echo "$IDENTITIES" | grep -o '"Apple Development[^"]*"' | head -1 | tr -d '"')"
+  fi
+fi
+if [ -n "$IDENTITY" ]; then
+  codesign --force --deep --options runtime --sign "$IDENTITY" "$APP"
+  echo "Assinado com: $IDENTITY"
+else
+  codesign --force --deep --sign - "$APP"
+  echo "Aviso: assinatura ad-hoc. O macOS vai pedir as permissões de novo a cada build."
+  echo "Para evitar, rode uma vez: ./scripts/create-signing-identity.sh"
+fi
 echo "Pronto: $APP"
 echo "Para instalar: mv $APP /Applications/"

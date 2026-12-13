@@ -85,14 +85,17 @@ final class AppModel {
         // Mantém o status (janela e barra de menus) atualizado mesmo quando o ambiente muda por fora.
         while !Task.isCancelled {
             try? await Task.sleep(for: .seconds(20))
-            if activity == nil { await refresh() }
+            if activity == nil { await refresh(full: false) }
         }
     }
 
-    func refresh() async {
+    /// `full: false` é a atualização periódica: só o estado do Docker, sem consultar Keychain e mkcert.
+    func refresh(full: Bool = true) async {
         dockerRunning = await service.docker.isDockerRunning()
         services = dockerRunning ? ((try? await service.docker.status()) ?? []) : []
         composeProjects = dockerRunning ? ((try? await service.docker.allComposeProjects()) ?? []) : []
+        projects = service.projects
+        guard full else { return }
         mkcertInstalled = service.certificates.isAvailable
         dnsConfigured = service.system.isResolverConfigured(port: settings.dnsPort)
         if mkcertInstalled, let caRoot = try? await service.certificates.caRoot() {
