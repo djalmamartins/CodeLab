@@ -118,7 +118,7 @@ public final class ProjectService: @unchecked Sendable {
     }
 
     /// Registra uma pasta que já existe, sem mexer nos arquivos dela.
-    public func adopt(folder: URL, name: String? = nil, phpVersion: PHPVersion = .default, documentRoot: String? = nil, createDatabase: Bool = false) async throws -> (Project, ApplyReport) {
+    public func adopt(folder: URL, name: String? = nil, phpVersion: PHPVersion = .default, documentRoot: String? = nil, createDatabase: Bool = false, databaseName: String? = nil) async throws -> (Project, ApplyReport) {
         let folder = folder.standardizedFileURL
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: folder.path, isDirectory: &isDirectory), isDirectory.boolValue else {
@@ -136,7 +136,7 @@ public final class ProjectService: @unchecked Sendable {
             path: folder.path,
             documentRoot: documentRoot ?? FileBrowser.detectDocumentRoot(in: folder),
             phpVersion: phpVersion,
-            database: createDatabase ? ProjectName.databaseName(for: projectName) : nil
+            database: createDatabase ? (databaseName ?? ProjectName.databaseName(for: projectName)) : nil
         )
         try VirtualHostBuilder.validate(path: project.documentRootPath)
         try register(project)
@@ -207,32 +207,9 @@ public final class ProjectService: @unchecked Sendable {
     @discardableResult
     public func apply(_ project: Project, createDatabase: Bool) async throws -> ApplyReport {
         var report = ApplyReport()
-        let certs = certificates
-
-        var hasCertificate = certs.hasCertificate(named: project.name)
-        // Gera de novo quando faltam nomes (ex.: um domínio extra novo).
-        if !certs.hasCertificate(named: project.name, covering: project.certificateHosts) {
-            if certs.isAvailable {
-                do {
-                    try await certs.issue(for: project)
-                    hasCertificate = true
-                } catch {
-                    report.warnings.append("Não deu para gerar o HTTPS: \(error.localizedDescription)")
-                }
-            } else if !hasCertificate {
-                report.warnings.append("mkcert não está instalado, então o projeto ficou só com HTTP. Instale com: brew install mkcert")
-            }
-        }
-
         let file = siteFile(for: project)
         let previous = try? Data(contentsOf: file)
-        // O arquivo muda de nome quando o projeto ganha ou perde prioridade.
-        for stale in siteFiles(named: project.name) where stale != file {
-            try? FileManager.default.removeItem(at: stale)
-        }
-        try FileManager.default.createDirectory(at: paths.sitesDirectory, withIntermediateDirectories: true)
-        try VirtualHostBuilder.configuration(for: project, hasCertificate: hasCertificate, httpsPort: settings.httpsPort)
-            .write(to: file, atomically: true, encoding: .utf8)
+        report.warnings += try await writeSiteConfiguration(for: project)
         try await writeServicesConfiguration()
 
         try writeProjectsCompose()
@@ -264,14 +241,61 @@ public final class ProjectService: @unchecked Sendable {
         return report
     }
 
-    /// Regenera toda a configuração (útil depois de iniciar o ambiente ou mudar ajustes).
+    /// Certificado (se faltar ou estiver desatualizado) e o .conf do projeto. Devolve avisos.
+    private func writeSiteConfiguration(for project: Project) async throws -> [String] {
+        var warnings: [String] = []
+        let certs = certificates
+        var hasCertificate = certs.hasCertificate(named: project.name)
+        // Gera de novo quando faltam nomes (ex.: um domínio extra novo).
+        if !certs.hasCertificate(named: project.name, covering: project.certificateHosts) {
+            if certs.isAvailable {
+                do {
+                    try await certs.issue(for: project)
+                    hasCertificate = true
+                } catch {
+                    warnings.append("Não deu para gerar o HTTPS de \(project.name): \(error.localizedDescription)")
+                }
+            } else if !hasCertificate {
+                warnings.append("mkcert não está instalado, então os projetos ficaram só com HTTP. Instale em Preparar este Mac.")
+            }
+        }
+        let file = siteFile(for: project)
+        // O arquivo muda de nome quando o projeto ganha ou perde prioridade.
+        for stale in siteFiles(named: project.name) where stale != file {
+            try? FileManager.default.removeItem(at: stale)
+        }
+        try FileManager.default.createDirectory(at: paths.sitesDirectory, withIntermediateDirectories: true)
+        try VirtualHostBuilder.configuration(for: project, hasCertificate: hasCertificate, httpsPort: settings.httpsPort)
+            .write(to: file, atomically: true, encoding: .utf8)
+        return warnings
+    }
+
+    /// Regenera toda a configuração (depois de iniciar o ambiente ou mudar ajustes).
+    /// Escreve tudo, sobe os containers de uma vez e recarrega o Apache uma vez só.
     public func syncAll() async throws -> ApplyReport {
         var report = ApplyReport()
         for project in projects {
-            let partial = try await apply(project, createDatabase: project.database != nil)
-            report.warnings.append(contentsOf: partial.warnings.filter { !report.warnings.contains($0) })
+            let warnings = try await writeSiteConfiguration(for: project)
+            report.warnings.append(contentsOf: warnings.filter { !report.warnings.contains($0) })
         }
-        if projects.isEmpty { try await writeServicesConfiguration() }
+        try await writeServicesConfiguration()
+        try writeProjectsCompose()
+        guard await docker.isApacheRunning() else {
+            report.warnings.append("O ambiente está parado. Os sites passam a responder quando você iniciar o ambiente.")
+            return report
+        }
+        for version in Set(projects.filter { !$0.isDockerApp }.map(\.phpVersion)) {
+            try await docker.ensureImage(for: version)
+        }
+        let up = try await docker.compose(["up", "-d", "--remove-orphans"])
+        guard up.succeeded else { throw CodeLabError.commandFailed(up.combinedOutput) }
+        try await docker.reloadApache()
+        if await docker.isRunning("db") {
+            for project in projects {
+                guard let database = project.database else { continue }
+                try await docker.createDatabase(database, rootPassword: settings.dbRootPassword)
+            }
+        }
         return report
     }
 

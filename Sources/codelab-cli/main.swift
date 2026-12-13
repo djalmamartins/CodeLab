@@ -11,7 +11,7 @@ Uso: codelab-cli <comando>
   up | down | status                 Liga, desliga ou mostra os serviços
   create <nome> [--in <pasta>] [--php 8.1|8.2|8.3|8.4] [--root] [--no-db]
                                      Cria a pasta, o domínio <nome>.lab, o HTTPS e o banco
-  adopt <pasta> [--name <nome>] [--php <versão>] [--db]
+  adopt <pasta> [--name <nome>] [--php <versão>] [--docroot <subpasta>] [--db [<banco>]]
                                      Registra uma pasta que já existe
   adopt-docker <nome> --upstream http://container:80 --network <rede> [--path <pasta>] [--websocket]
                                      Registra um app com ambiente Docker próprio (só domínio, HTTPS e proxy)
@@ -95,7 +95,9 @@ do {
             folder: URL(fileURLWithPath: args[1], isDirectory: true),
             name: option("--name", in: args),
             phpVersion: option("--php", in: args).flatMap(PHPVersion.init(rawValue:)) ?? .default,
-            createDatabase: args.contains("--db")
+            documentRoot: option("--docroot", in: args),
+            createDatabase: args.contains("--db"),
+            databaseName: option("--db", in: args).flatMap { $0.hasPrefix("--") ? nil : $0 }
         )
         printReport(report)
         print("Adotado: \(project.name) → \(project.documentRootPath)")
