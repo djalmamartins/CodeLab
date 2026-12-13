@@ -292,4 +292,21 @@ final class DockerAppTests: XCTestCase {
         XCTAssertEqual(report.missing, [.docker, .mkcert])
         XCTAssertFalse(report.isComplete)
     }
+
+    func testAssistantCommands() {
+        let project = Project(name: "loja", path: "/Users/x/Sites/loja da ana", documentRoot: "public", database: "loja_db")
+        XCTAssertEqual(AIAssistant.claude.arguments(for: .ask), [])
+        XCTAssertEqual(AIAssistant.claude.arguments(for: .acceptEdits), ["--permission-mode", "acceptEdits"])
+        XCTAssertEqual(AIAssistant.codex.arguments(for: .everything), ["--dangerously-bypass-approvals-and-sandbox"])
+        let script = AIAssistant.claude.commandScript(for: project, executablePath: "/opt/homebrew/bin/claude", level: .acceptEdits, dockerPath: "/usr/local/bin/docker")
+        XCTAssertTrue(script.contains("cd '/Users/x/Sites/loja da ana' || exit 1"))
+        XCTAssertTrue(script.contains("exec '/opt/homebrew/bin/claude' '--permission-mode' 'acceptEdits'"))
+        XCTAssertTrue(script.contains("exec -w /Users/x/Sites/loja da ana loja"))
+    }
+
+    func testOldSettingsDecodeWithoutAIPermission() throws {
+        let json = #"{"projectsRoot":"/x","defaultParentFolder":"/x/Sites","editorBundleID":"a","dbRootPassword":"root","httpPort":80,"httpsPort":443,"dbPort":3306,"dnsPort":1053}"#
+        let settings = try JSONDecoder().decode(CodeLabSettings.self, from: Data(json.utf8))
+        XCTAssertEqual(settings.aiPermissionLevel, .ask)
+    }
 }

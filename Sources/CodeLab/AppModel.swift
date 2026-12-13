@@ -344,6 +344,37 @@ final class AppModel {
         }
     }
 
+    /// Abre o Claude Code ou o Codex no Terminal, na pasta do projeto, com o nível de permissão dos Ajustes.
+    /// Se ainda não estiver instalado, abre o Terminal com o comando de instalação.
+    func openAssistant(_ assistant: AIAssistant, for project: Project) {
+        do {
+            let file: URL
+            if let path = assistant.installedPath {
+                file = try assistant.writeCommandFile(
+                    for: project,
+                    executablePath: path,
+                    level: settings.aiPermissionLevel,
+                    dockerPath: service.docker.dockerPath ?? "docker"
+                )
+            } else {
+                file = FileManager.default.temporaryDirectory.appendingPathComponent("codelab-instalar-\(assistant.rawValue).command")
+                let script = """
+                #!/bin/zsh -l
+                echo 'Instalando \(assistant.title)…'
+                \(assistant.installCommand)
+                echo
+                echo 'Pronto. Volte ao CodeLab e clique de novo no botão.'
+
+                """
+                try script.write(to: file, atomically: true, encoding: .utf8)
+                try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: file.path)
+            }
+            open(file, withBundleID: "com.apple.Terminal", appName: "Terminal")
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
     func openInTerminal(_ url: URL) {
         open(url, withBundleID: "com.apple.Terminal", appName: "Terminal")
     }

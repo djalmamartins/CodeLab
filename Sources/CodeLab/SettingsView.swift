@@ -31,6 +31,20 @@ struct SettingsView: View {
                 }
             }
 
+            Section {
+                Picker("Claude Code e Codex", selection: Binding(
+                    get: { draft.aiPermissionLevel },
+                    set: { draft.aiPermission = $0 }
+                )) {
+                    ForEach(AIPermissionLevel.allCases) { Text($0.label).tag($0) }
+                }
+            } header: {
+                Text("Assistentes de IA")
+            } footer: {
+                Text("\"Fazer tudo sem perguntar\" deixa o assistente rodar qualquer comando no Terminal e mexer em qualquer arquivo. Use em projetos com Git, para dar para desfazer.")
+                    .foregroundStyle(.secondary)
+            }
+
             Section("Portas (só em 127.0.0.1)") {
                 portField("HTTP", value: $draft.httpPort)
                 portField("HTTPS", value: $draft.httpsPort)

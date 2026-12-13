@@ -130,6 +130,18 @@ struct ProjectDetailView: View {
                     Button("Terminal do projeto", systemImage: "terminal") { model.openProjectShell(project) }
                         .help("Abre um shell dentro do container \(project.name), com PHP \(project.phpVersion.rawValue), composer e git")
                 }
+                Menu {
+                    ForEach(AIAssistant.allCases) { assistant in
+                        Button(assistant.installedPath == nil ? "Instalar \(assistant.title)…" : assistant.title) {
+                            model.openAssistant(assistant, for: project)
+                        }
+                    }
+                } label: {
+                    Label("IA", systemImage: "sparkles")
+                }
+                .menuStyle(.button)
+                .fixedSize()
+                .help("Abre o Claude Code ou o Codex na pasta do projeto (permissões em Ajustes)")
                 Spacer()
                 Menu {
                     if project.database == nil {

@@ -12,6 +12,10 @@ public struct CodeLabSettings: Codable, Equatable, Sendable {
     public var httpsPort: Int
     public var dbPort: Int
     public var dnsPort: Int
+    /// Quanto o Claude Code e o Codex podem fazer sem perguntar. Ausente em ajustes antigos.
+    public var aiPermission: AIPermissionLevel?
+
+    public var aiPermissionLevel: AIPermissionLevel { aiPermission ?? .ask }
 
     public init(
         projectsRoot: String = NSHomeDirectory(),
