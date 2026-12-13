@@ -26,16 +26,21 @@ Docker Desktop você vê `agenda-escolar`, `loja`, etc. Apache, banco, DNS e Mai
 ## Requisitos
 
 - macOS 26 (Tahoe) em Apple Silicon. A interface usa o Liquid Glass, que só existe a partir do macOS 26.
-- Xcode 26 para compilar.
-- Docker Desktop (ou OrbStack).
-- mkcert para o HTTPS: `brew install mkcert`.
+- Xcode 26 (ou as Command Line Tools) para compilar.
+- Homebrew, Docker Desktop (ou OrbStack), mkcert e Git. Na primeira abertura, a tela
+  **Preparar este Mac** confere o que falta e instala com a sua permissão: mkcert e Git em segundo plano,
+  e Homebrew e Docker Desktop pelo Terminal, porque pedem a senha de administrador.
 
 ## Compilar e instalar
 
 ```bash
+./scripts/create-signing-identity.sh   # uma vez: certificado local "CodeLab Local" no Keychain
 ./scripts/build-app.sh
 mv dist/CodeLab.app /Applications/
 ```
+
+O certificado local deixa a assinatura do app igual entre um build e outro. Sem ele, o build é
+assinado ad-hoc e o macOS volta a pedir acesso às pastas a cada versão nova.
 
 Para desenvolver: `swift run CodeLab`.
 
@@ -53,6 +58,10 @@ Na tela de cada projeto há botões para abrir no navegador, no Finder, no edito
 muda nos Ajustes) e o **Terminal do projeto**, que abre um shell dentro do container do projeto com a
 versão certa do PHP, composer e git (faz o papel de um SSH local). Também há a lista de arquivos e o
 log de erros do Apache.
+
+Um projeto pode responder por **outros domínios .lab** além de `<nome>.lab` (por exemplo,
+`talk.connect.lab`). Esses projetos são carregados antes, então vencem curingas como `*.connect.lab`.
+Respostas em streaming (SSE) saem do PHP sem buffer.
 
 A tela **Ambiente** mostra todos os ambientes Docker do Mac (inclusive os que não são do CodeLab),
 com botões para ligar e parar. Parar usa `docker compose stop`: nada é apagado.
@@ -73,6 +82,7 @@ swift run codelab-cli setup            # instala o ambiente
 swift run codelab-cli up               # liga
 swift run codelab-cli create loja --in ~/Sites --php 8.3
 swift run codelab-cli adopt ~/Sites/site-antigo --php 8.1
+swift run codelab-cli domain talk add talk.connect.lab
 swift run codelab-cli list
 swift run codelab-cli shell loja      # shell dentro do container do projeto
 swift run codelab-cli envs            # todos os ambientes Docker do Mac

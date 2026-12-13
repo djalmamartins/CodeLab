@@ -77,12 +77,19 @@ struct EnvironmentView: View {
                 .foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 4) {
                 Text("O Docker não está rodando").font(.headline)
-                Text("Abra o Docker Desktop (ou o OrbStack). Se ainda não tiver, instale a versão para Apple Silicon.")
+                Text(model.prerequisites.dockerInstalledButStopped
+                     ? "Abra o Docker Desktop (ou o OrbStack) para o ambiente rodar."
+                     : "O CodeLab instala o Docker Desktop para você, com a sua permissão.")
                     .foregroundStyle(.secondary)
             }
             Spacer()
-            Button("Baixar Docker Desktop") { model.openURL("https://www.docker.com/products/docker-desktop/") }
-                .buttonStyle(.glass)
+            if model.prerequisites.dockerInstalledButStopped {
+                Button("Abrir Docker") { model.openDocker() }
+                    .buttonStyle(.glassProminent)
+            } else {
+                Button("Preparar este Mac…") { model.showingPrepareMac = true }
+                    .buttonStyle(.glassProminent)
+            }
             Button("Verificar de novo", systemImage: "arrow.clockwise") { Task { await model.refresh() } }
                 .buttonStyle(.glass)
         }
@@ -105,31 +112,16 @@ struct EnvironmentView: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Configuração do Mac").font(.title3.weight(.semibold))
             VStack(spacing: 0) {
-                SetupRow(
-                    done: model.dockerRunning,
-                    title: "Docker",
-                    detail: "Roda Apache, PHP, MariaDB e o DNS local."
-                ) {
-                    EmptyView()
+                ForEach(Prerequisite.allCases) { item in
+                    PrerequisiteRow(item: item)
+                    Divider().padding(.leading, 52)
                 }
-                Divider().padding(.leading, 52)
                 SetupRow(
                     done: model.dnsConfigured,
                     title: "Domínios .lab",
                     detail: "O macOS pergunta só os domínios .lab ao DNS do CodeLab, que responde 127.0.0.1. Pede a senha uma vez."
                 ) {
                     Button("Configurar") { Task { await model.configureDNS() } }
-                }
-                Divider().padding(.leading, 52)
-                SetupRow(
-                    done: model.mkcertInstalled,
-                    title: "mkcert",
-                    detail: "Gera os certificados HTTPS. Instale no Terminal com: brew install mkcert"
-                ) {
-                    Button("Copiar comando") {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString("brew install mkcert", forType: .string)
-                    }
                 }
                 Divider().padding(.leading, 52)
                 SetupRow(

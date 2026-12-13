@@ -275,4 +275,21 @@ final class DockerAppTests: XCTestCase {
         XCTAssertTrue(VirtualHostBuilder.servicesConfiguration().contains("ServerAlias mailpit.lab"))
         XCTAssertTrue(CertificateManager.serviceHosts.contains("mailpit.lab"))
     }
+
+    func testPrerequisiteTerminalScript() {
+        let script = Prerequisites.terminalScript(for: [.homebrew, .docker, .mkcert])
+        XCTAssertTrue(script.contains("Homebrew/install/HEAD/install.sh"))
+        XCTAssertTrue(script.contains("brew install --cask docker-desktop"))
+        XCTAssertTrue(script.contains("brew install mkcert nss"))
+        XCTAssertFalse(script.contains("brew install git"))
+        let onlyGit = Prerequisites.terminalScript(for: [.git])
+        XCTAssertFalse(onlyGit.contains("install.sh"))
+        XCTAssertTrue(onlyGit.contains("brew install git"))
+    }
+
+    func testPrerequisiteReport() {
+        let report = PrerequisiteReport(installed: [.homebrew, .git], dockerInstalledButStopped: false)
+        XCTAssertEqual(report.missing, [.docker, .mkcert])
+        XCTAssertFalse(report.isComplete)
+    }
 }

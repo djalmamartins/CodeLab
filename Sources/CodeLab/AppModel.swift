@@ -24,6 +24,9 @@ final class AppModel {
     var mkcertInstalled = false
     var certificateAuthorityTrusted = false
     var dnsConfigured = false
+    /// Ferramentas do Mac (Homebrew, Docker, mkcert, Git).
+    var prerequisites = PrerequisiteReport(installed: Set(Prerequisite.allCases), dockerInstalledButStopped: false)
+    var showingPrepareMac = false
 
     var activity: String?
     var errorMessage: String?
@@ -82,6 +85,8 @@ final class AppModel {
             errorMessage = "Não foi possível preparar o ambiente: \(error.localizedDescription)"
         }
         await refresh()
+        // Primeira abertura (ou Mac novo): mostra o que falta instalar.
+        if !prerequisites.isComplete { showingPrepareMac = true }
         // Mantém o status (janela e barra de menus) atualizado mesmo quando o ambiente muda por fora.
         while !Task.isCancelled {
             try? await Task.sleep(for: .seconds(20))
@@ -96,6 +101,7 @@ final class AppModel {
         composeProjects = dockerRunning ? ((try? await service.docker.allComposeProjects()) ?? []) : []
         projects = service.projects
         guard full else { return }
+        prerequisites = await Prerequisites().check()
         mkcertInstalled = service.certificates.isAvailable
         dnsConfigured = service.system.isResolverConfigured(port: settings.dnsPort)
         if mkcertInstalled, let caRoot = try? await service.certificates.caRoot() {
@@ -118,6 +124,55 @@ final class AppModel {
         }
         projects = service.projects
         await refresh()
+    }
+
+    // MARK: - Preparar o Mac
+
+    /// mkcert e Git instalam em segundo plano; Homebrew e Docker abrem no Terminal porque pedem senha.
+    func installMissingTools() async {
+        let missing = prerequisites.missing
+        // Sem Homebrew ou sem Docker, tudo vai para o Terminal num script só.
+        let needsTerminal = missing.contains { !$0.installsInBackground }
+        if needsTerminal {
+            do {
+                let script = try Prerequisites.writeTerminalScript(for: missing)
+                open(script, withBundleID: "com.apple.Terminal", appName: "Terminal")
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+            return
+        }
+        for item in missing {
+            await perform("Instalando \(item.title)…") {
+                try await Prerequisites().installInBackground(item)
+                return nil
+            }
+            if errorMessage != nil { return }
+        }
+    }
+
+    func install(_ item: Prerequisite) async {
+        if item.installsInBackground && prerequisites.installed.contains(.homebrew) {
+            await perform("Instalando \(item.title)…") {
+                try await Prerequisites().installInBackground(item)
+                return nil
+            }
+        } else {
+            // Sem Homebrew, o script instala ele primeiro.
+            let items = item == .homebrew || prerequisites.installed.contains(.homebrew) ? [item] : [.homebrew, item]
+            do {
+                let script = try Prerequisites.writeTerminalScript(for: items)
+                open(script, withBundleID: "com.apple.Terminal", appName: "Terminal")
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    func openDocker() {
+        let app = Prerequisites.dockerApps.first { FileManager.default.fileExists(atPath: $0) }
+        guard let app else { return }
+        NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: app), configuration: .init()) { _, _ in }
     }
 
     // MARK: - Ambiente

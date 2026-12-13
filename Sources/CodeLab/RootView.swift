@@ -39,6 +39,7 @@ struct RootView: View {
 
                 Menu {
                     Button("Adotar pasta existente…", systemImage: "folder.badge.plus") { model.beginAdopt() }
+                    Button("Preparar este Mac…", systemImage: "checklist") { model.showingPrepareMac = true }
                 } label: {
                     Label("Mais", systemImage: "ellipsis")
                 }
@@ -47,6 +48,9 @@ struct RootView: View {
         }
         .sheet(isPresented: $model.showingNewProject) {
             NewProjectSheet()
+        }
+        .sheet(isPresented: $model.showingPrepareMac) {
+            PrepareMacView()
         }
         .sheet(item: $model.adoptRequest) { request in
             AdoptProjectSheet(folder: request.folder)
