@@ -6,6 +6,7 @@ struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @State private var draft = CodeLabSettings()
     @State private var saved = false
+    @AppStorage(AppearanceMode.storageKey) private var appearance: AppearanceMode = .system
 
     var body: some View {
         Form {
@@ -15,6 +16,13 @@ struct SettingsView: View {
             } footer: {
                 Text("Todo projeto precisa estar dentro da pasta visível para o Docker. O padrão é a sua pasta de usuário.")
                     .foregroundStyle(.secondary)
+            }
+
+            Section {
+                Picker("Aparência", selection: $appearance) {
+                    ForEach(AppearanceMode.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
+                }
+                .onChange(of: appearance) { _, newValue in newValue.apply() }
             }
 
             Section {

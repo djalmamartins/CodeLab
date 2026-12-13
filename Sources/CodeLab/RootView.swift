@@ -35,6 +35,8 @@ struct RootView: View {
                 }
                 .help("Criar um projeto novo")
 
+                AppearanceMenu()
+
                 Menu {
                     Button("Adotar pasta existente…", systemImage: "folder.badge.plus") { model.beginAdopt() }
                 } label: {
