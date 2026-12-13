@@ -47,6 +47,8 @@ public struct Project: Codable, Identifiable, Hashable, Sendable {
     public var dockerNetwork: String?
     /// Encaminha conexões WebSocket (ex.: talk.connect.lab).
     public var websocket: Bool?
+    /// Domínios a mais, fora do padrão <nome>.lab (ex.: talk.connect.lab).
+    public var extraDomains: [String]?
 
     public var isDockerApp: Bool { upstream != nil }
 
@@ -60,8 +62,10 @@ public struct Project: Codable, Identifiable, Hashable, Sendable {
         createdAt: Date = Date(),
         upstream: String? = nil,
         dockerNetwork: String? = nil,
-        websocket: Bool? = nil
+        websocket: Bool? = nil,
+        extraDomains: [String]? = nil
     ) {
+        self.extraDomains = extraDomains
         self.upstream = upstream
         self.dockerNetwork = dockerNetwork
         self.websocket = websocket
@@ -75,7 +79,11 @@ public struct Project: Codable, Identifiable, Hashable, Sendable {
     }
 
     public var domain: String { "\(name).lab" }
-    public var aliases: [String] { ["www.\(name).lab", "*.\(name).lab"] }
+    public var aliases: [String] { ["www.\(name).lab", "*.\(name).lab"] + (extraDomains ?? []) }
+    /// Todos os nomes que o certificado HTTPS precisa cobrir.
+    public var certificateHosts: [String] { [domain] + aliases }
+    /// Projetos com domínios extras carregam antes no Apache. Assim talk.connect.lab vence o *.connect.lab do Connect.
+    public var hasPriority: Bool { !(extraDomains ?? []).isEmpty }
     public var folderURL: URL { URL(fileURLWithPath: path, isDirectory: true) }
 
     public var documentRootPath: String {
@@ -91,6 +99,20 @@ public struct Project: Codable, Identifiable, Hashable, Sendable {
         let port = secure ? httpsPort : httpPort
         let isDefault = secure ? port == 443 : port == 80
         return "\(secure ? "https" : "http")://\(host)\(isDefault ? "" : ":\(port)")"
+    }
+}
+
+public enum ExtraDomain {
+    /// Aceita nomes como talk.connect.lab: minúsculas, números e hífens, terminando em .lab.
+    public static func validate(_ host: String) throws {
+        let pattern = #"^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+lab$"#
+        guard host.count <= 253, host.range(of: pattern, options: .regularExpression) != nil else {
+            throw CodeLabError.invalidProjectName("\(host) não é um domínio válido. Use algo como talk.connect.lab.")
+        }
+        let reserved = ["phpmyadmin.lab", "mail.lab", "mailpit.lab", "codelab.lab"]
+        guard !reserved.contains(host) else {
+            throw CodeLabError.invalidProjectName("\(host) é usado pelo CodeLab.")
+        }
     }
 }
 

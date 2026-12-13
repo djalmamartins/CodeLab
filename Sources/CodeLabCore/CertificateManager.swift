@@ -18,6 +18,16 @@ public struct CertificateManager: Sendable {
         return fm.fileExists(atPath: certificateURL(name).path) && fm.fileExists(atPath: keyURL(name).path)
     }
 
+    /// Lista dos nomes cobertos pelo certificado, gravada ao lado dele.
+    public func hostsURL(_ name: String) -> URL { certsDirectory.appendingPathComponent("\(name).hosts") }
+
+    /// O certificado existe e cobre exatamente esses nomes? Certificados antigos, sem a lista, contam como desatualizados.
+    public func hasCertificate(named name: String, covering hosts: [String]) -> Bool {
+        guard hasCertificate(named: name),
+              let saved = try? String(contentsOf: hostsURL(name), encoding: .utf8) else { return false }
+        return Set(saved.split(separator: "\n").map(String.init)) == Set(hosts)
+    }
+
     public func certificateURL(_ name: String) -> URL { certsDirectory.appendingPathComponent("\(name).pem") }
     public func keyURL(_ name: String) -> URL { certsDirectory.appendingPathComponent("\(name)-key.pem") }
 
@@ -39,19 +49,23 @@ public struct CertificateManager: Sendable {
             "-key-file", keyURL(name).path,
         ] + hosts)
         guard result.succeeded else { throw CodeLabError.commandFailed(result.combinedOutput) }
+        try? hosts.joined(separator: "\n").write(to: hostsURL(name), atomically: true, encoding: .utf8)
         return certificateURL(name)
     }
 
     public func issue(for project: Project) async throws {
-        try await issue(name: project.name, hosts: [project.domain] + project.aliases)
+        try await issue(name: project.name, hosts: project.certificateHosts)
     }
 
+    public static let serviceHosts = ["phpmyadmin.lab", "mail.lab", "mailpit.lab"]
+
     public func issueServicesCertificate() async throws {
-        try await issue(name: "_services", hosts: ["phpmyadmin.lab", "mail.lab"])
+        try await issue(name: "_services", hosts: Self.serviceHosts)
     }
 
     public func removeCertificate(named name: String) {
         try? FileManager.default.removeItem(at: certificateURL(name))
         try? FileManager.default.removeItem(at: keyURL(name))
+        try? FileManager.default.removeItem(at: hostsURL(name))
     }
 }

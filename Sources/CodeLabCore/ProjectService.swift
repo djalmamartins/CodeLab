@@ -189,7 +189,7 @@ public final class ProjectService: @unchecked Sendable {
         var report = ApplyReport()
         projects.removeAll { $0.id == project.id }
         try projectsFile.save(projects)
-        try? FileManager.default.removeItem(at: siteFile(for: project))
+        for file in siteFiles(named: project.name) { try? FileManager.default.removeItem(at: file) }
         certificates.removeCertificate(named: project.name)
         if await docker.isApacheRunning() {
             do { try await docker.reloadApache() } catch { report.warnings.append(error.localizedDescription) }
@@ -210,7 +210,8 @@ public final class ProjectService: @unchecked Sendable {
         let certs = certificates
 
         var hasCertificate = certs.hasCertificate(named: project.name)
-        if !hasCertificate {
+        // Gera de novo quando faltam nomes (ex.: um domínio extra novo).
+        if !certs.hasCertificate(named: project.name, covering: project.certificateHosts) {
             if certs.isAvailable {
                 do {
                     try await certs.issue(for: project)
@@ -218,13 +219,17 @@ public final class ProjectService: @unchecked Sendable {
                 } catch {
                     report.warnings.append("Não deu para gerar o HTTPS: \(error.localizedDescription)")
                 }
-            } else {
+            } else if !hasCertificate {
                 report.warnings.append("mkcert não está instalado, então o projeto ficou só com HTTP. Instale com: brew install mkcert")
             }
         }
 
         let file = siteFile(for: project)
         let previous = try? Data(contentsOf: file)
+        // O arquivo muda de nome quando o projeto ganha ou perde prioridade.
+        for stale in siteFiles(named: project.name) where stale != file {
+            try? FileManager.default.removeItem(at: stale)
+        }
         try FileManager.default.createDirectory(at: paths.sitesDirectory, withIntermediateDirectories: true)
         try VirtualHostBuilder.configuration(for: project, hasCertificate: hasCertificate, httpsPort: settings.httpsPort)
             .write(to: file, atomically: true, encoding: .utf8)
@@ -275,8 +280,28 @@ public final class ProjectService: @unchecked Sendable {
         try await docker.createDatabase(database, rootPassword: settings.dbRootPassword)
     }
 
+    /// O Apache usa o primeiro vhost que casa com o nome, na ordem dos arquivos.
+    /// Projetos com domínios extras ficam em 00-<nome>.conf para vencer curingas como *.connect.lab.
     public func siteFile(for project: Project) -> URL {
-        paths.sitesDirectory.appendingPathComponent("\(project.name).conf")
+        paths.sitesDirectory.appendingPathComponent(project.hasPriority ? "00-\(project.name).conf" : "\(project.name).conf")
+    }
+
+    private func siteFiles(named name: String) -> [URL] {
+        ["\(name).conf", "00-\(name).conf"].map { paths.sitesDirectory.appendingPathComponent($0) }
+    }
+
+    /// Troca os domínios extras de um projeto e reaplica a configuração.
+    public func setExtraDomains(_ domains: [String], for project: Project) async throws -> ApplyReport {
+        let cleaned = Array(Set(domains.map { $0.trimmingCharacters(in: .whitespaces).lowercased() }.filter { !$0.isEmpty })).sorted()
+        for host in cleaned {
+            try ExtraDomain.validate(host)
+            if let owner = projects.first(where: { $0.id != project.id && ($0.domain == host || $0.aliases.contains(host)) }) {
+                throw CodeLabError.invalidProjectName("\(host) já é do projeto \(owner.name).")
+            }
+        }
+        var updated = project
+        updated.extraDomains = cleaned.isEmpty ? nil : cleaned
+        return try await update(updated)
     }
 
     // MARK: - Interno
@@ -291,7 +316,7 @@ public final class ProjectService: @unchecked Sendable {
     private func writeServicesConfiguration() async throws {
         let file = paths.sitesDirectory.appendingPathComponent("_services.conf")
         let certs = certificates
-        if !certs.hasCertificate(named: "_services") && certs.isAvailable {
+        if !certs.hasCertificate(named: "_services", covering: CertificateManager.serviceHosts) && certs.isAvailable {
             try? await certs.issueServicesCertificate()
         }
         if certs.hasCertificate(named: "_services") {

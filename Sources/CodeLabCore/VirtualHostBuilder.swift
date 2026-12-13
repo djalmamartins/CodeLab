@@ -26,11 +26,18 @@ public enum VirtualHostBuilder {
         let site = project.upstream == nil
             ? siteBody(for: project)
             : proxyBody(for: project, secure: false, port: httpsPort)
+        // Repassa a saída do PHP assim que ela chega, para SSE e respostas em streaming (ex.: /events do Talk).
+        let worker = project.upstream == nil ? """
+        <Proxy "fcgi://\(project.name):9000">
+            ProxySet flushpackets=on
+        </Proxy>
+
+        """ : ""
 
         guard hasCertificate else {
             return """
             # Gerado pelo CodeLab para \(project.name). Alterações manuais serão sobrescritas.
-            <VirtualHost *:80>
+            \(worker)<VirtualHost *:80>
             \(names)
             \(site)
             </VirtualHost>
@@ -40,7 +47,7 @@ public enum VirtualHostBuilder {
 
         return """
         # Gerado pelo CodeLab para \(project.name). Alterações manuais serão sobrescritas.
-        <VirtualHost *:80>
+        \(worker)<VirtualHost *:80>
         \(names)
             RewriteEngine On
             RewriteCond %{HTTP_HOST} ^([^:]+)
@@ -111,10 +118,10 @@ public enum VirtualHostBuilder {
 
     /// HTTPS para phpmyadmin.lab e mail.lab (o HTTP deles já vem no codelab.conf da imagem).
     public static func servicesConfiguration() -> String {
-        func service(_ host: String, _ body: String) -> String {
+        func service(_ host: String, alias: String? = nil, _ body: String) -> String {
             """
             <VirtualHost *:443>
-                ServerName \(host)
+                ServerName \(host)\(alias.map { "\n    ServerAlias \($0)" } ?? "")
                 SSLEngine on
                 SSLCertificateFile "\(containerCertsDirectory)/_services.pem"
                 SSLCertificateKeyFile "\(containerCertsDirectory)/_services-key.pem"
@@ -130,7 +137,7 @@ public enum VirtualHostBuilder {
             ProxyPassReverse / http://phpmyadmin:80/
         """))
 
-        \(service("mail.lab", """
+        \(service("mail.lab", alias: "mailpit.lab", """
             ProxyPass /api/events ws://mailpit:8025/api/events
             ProxyPass / http://mailpit:8025/
             ProxyPassReverse / http://mailpit:8025/

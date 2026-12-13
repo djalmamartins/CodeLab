@@ -216,6 +216,12 @@ final class AppModel {
         }
     }
 
+    func setExtraDomains(_ domains: [String], for project: Project) async {
+        await perform("Aplicando domínios de \(project.name)…") {
+            try await service.setExtraDomains(domains, for: project)
+        }
+    }
+
     func remove(_ project: Project) async {
         await perform("Removendo \(project.name) do CodeLab…") {
             let report = try await service.remove(project)

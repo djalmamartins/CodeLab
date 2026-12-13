@@ -250,4 +250,29 @@ final class DockerAppTests: XCTestCase {
         XCTAssertNil(projects[0].upstream)
         XCTAssertFalse(projects[0].isDockerApp)
     }
+
+    func testExtraDomainsGoIntoVhostAndCertificate() throws {
+        let talk = Project(name: "talk", path: "/p/talk", documentRoot: "public", extraDomains: ["talk.connect.lab"])
+        XCTAssertTrue(talk.hasPriority)
+        XCTAssertTrue(talk.certificateHosts.contains("talk.connect.lab"))
+        let conf = try VirtualHostBuilder.configuration(for: talk, hasCertificate: true)
+        XCTAssertTrue(conf.contains("ServerAlias www.talk.lab *.talk.lab talk.connect.lab"))
+        XCTAssertFalse(Project(name: "loja", path: "/x", documentRoot: "").hasPriority)
+        XCTAssertTrue(conf.contains("<Proxy \"fcgi://talk:9000\">\n    ProxySet flushpackets=on"))
+    }
+
+    func testExtraDomainValidation() {
+        XCTAssertNoThrow(try ExtraDomain.validate("talk.connect.lab"))
+        XCTAssertNoThrow(try ExtraDomain.validate("api.loja.lab"))
+        XCTAssertThrowsError(try ExtraDomain.validate("talk.connect.com"))
+        XCTAssertThrowsError(try ExtraDomain.validate("Talk.lab"))
+        XCTAssertThrowsError(try ExtraDomain.validate("a b.lab"))
+        XCTAssertThrowsError(try ExtraDomain.validate("mail.lab"))
+        XCTAssertThrowsError(try ExtraDomain.validate("x.lab\"\nInclude /etc"))
+    }
+
+    func testServicesAnswerMailpitAlias() {
+        XCTAssertTrue(VirtualHostBuilder.servicesConfiguration().contains("ServerAlias mailpit.lab"))
+        XCTAssertTrue(CertificateManager.serviceHosts.contains("mailpit.lab"))
+    }
 }

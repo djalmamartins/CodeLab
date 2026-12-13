@@ -8,6 +8,8 @@ struct ProjectDetailView: View {
     @State private var phpVersion: PHPVersion
     @State private var tab: Tab = .files
     @State private var confirmingRemoval = false
+    @State private var editingDomains = false
+    @State private var domainsDraft = ""
 
     enum Tab: String, CaseIterable, Identifiable {
         case files = "Arquivos"
@@ -59,6 +61,35 @@ struct ProjectDetailView: View {
         } message: {
             Text("O domínio \(project.domain) para de funcionar. A pasta, os arquivos e o banco de dados continuam intactos.")
         }
+    }
+
+    private var domainsEditor: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Domínios extras").font(.headline)
+            Text("Além de \(project.domain), www e *.\(project.domain). Separe por vírgula. Exemplo: talk.connect.lab")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            TextField("talk.connect.lab", text: $domainsDraft)
+                .textFieldStyle(.roundedBorder)
+                .onSubmit(saveDomains)
+            HStack {
+                Spacer()
+                Button("Cancelar") { editingDomains = false }
+                    .keyboardShortcut(.cancelAction)
+                Button("Salvar", action: saveDomains)
+                    .keyboardShortcut(.defaultAction)
+                    .buttonStyle(.glassProminent)
+            }
+        }
+        .padding(16)
+        .frame(width: 360)
+    }
+
+    private func saveDomains() {
+        let domains = domainsDraft.split(separator: ",").map { String($0) }
+        editingDomains = false
+        Task { await model.setExtraDomains(domains, for: project) }
     }
 
     private var header: some View {
@@ -150,6 +181,20 @@ struct ProjectDetailView: View {
                 .fixedSize()
                 .disabled(model.activity != nil)
             }
+            }
+            GridRow {
+                Text("Outros domínios").foregroundStyle(.secondary)
+                HStack(spacing: 8) {
+                    Text((project.extraDomains ?? []).isEmpty ? "Nenhum" : (project.extraDomains ?? []).joined(separator: ", "))
+                        .textSelection(.enabled)
+                    Button("Editar…") {
+                        domainsDraft = (project.extraDomains ?? []).joined(separator: ", ")
+                        editingDomains = true
+                    }
+                    .controlSize(.small)
+                    .disabled(model.activity != nil)
+                    .popover(isPresented: $editingDomains, arrowEdge: .bottom) { domainsEditor }
+                }
             }
             GridRow {
                 Text("Banco").foregroundStyle(.secondary)

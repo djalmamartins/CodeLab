@@ -15,6 +15,7 @@ Uso: codelab-cli <comando>
                                      Registra uma pasta que já existe
   adopt-docker <nome> --upstream http://container:80 --network <rede> [--path <pasta>] [--websocket]
                                      Registra um app com ambiente Docker próprio (só domínio, HTTPS e proxy)
+  domain <nome> add|remove <dominio> Domínio extra, ex.: domain talk add talk.connect.lab
   list                               Lista os projetos
   remove <nome>                      Tira o projeto do CodeLab (não apaga arquivos nem banco)
   shell <nome>                       Abre um shell dentro do container do projeto
@@ -113,10 +114,22 @@ do {
         printReport(report)
         print("Adotado: \(service.url(for: project)) → \(upstream)")
 
+    case "domain":
+        guard args.count > 3, ["add", "remove"].contains(args[2]),
+              let project = service.projects.first(where: { $0.name == args[1] }) else {
+            print(usage); exit(1)
+        }
+        var domains = project.extraDomains ?? []
+        if args[2] == "add" { domains.append(args[3].lowercased()) } else { domains.removeAll { $0 == args[3].lowercased() } }
+        printReport(try await service.setExtraDomains(domains, for: project))
+        let current = service.projects.first(where: { $0.id == project.id })?.extraDomains ?? []
+        print("Domínios extras de \(project.name): \(current.isEmpty ? "nenhum" : current.joined(separator: ", "))")
+
     case "list":
         for project in service.projects {
             let runtime = project.upstream.map { "→ \($0)" } ?? project.phpVersion.label
-            print("\(project.domain.padding(toLength: 28, withPad: " ", startingAt: 0)) \(runtime)  \(project.path)")
+            let extra = (project.extraDomains ?? []).map { " +\($0)" }.joined()
+            print("\(project.domain.padding(toLength: 28, withPad: " ", startingAt: 0)) \(runtime)  \(project.path)\(extra)")
         }
 
     case "remove":
