@@ -13,6 +13,8 @@ Uso: codelab-cli <comando>
                                      Cria a pasta, o domínio <nome>.lab, o HTTPS e o banco
   adopt <pasta> [--name <nome>] [--php <versão>] [--db]
                                      Registra uma pasta que já existe
+  adopt-docker <nome> --upstream http://container:80 --network <rede> [--path <pasta>] [--websocket]
+                                     Registra um app com ambiente Docker próprio (só domínio, HTTPS e proxy)
   list                               Lista os projetos
   remove <nome>                      Tira o projeto do CodeLab (não apaga arquivos nem banco)
   shell <nome>                       Abre um shell dentro do container do projeto
@@ -97,9 +99,24 @@ do {
         printReport(report)
         print("Adotado: \(project.name) → \(project.documentRootPath)")
 
+    case "adopt-docker":
+        guard args.count > 1, let upstream = option("--upstream", in: args), let network = option("--network", in: args) else {
+            print(usage); exit(1)
+        }
+        let (project, report) = try await service.adoptDockerApp(
+            name: args[1],
+            upstream: upstream,
+            network: network,
+            folder: option("--path", in: args).map { URL(fileURLWithPath: $0, isDirectory: true) },
+            websocket: args.contains("--websocket")
+        )
+        printReport(report)
+        print("Adotado: \(service.url(for: project)) → \(upstream)")
+
     case "list":
         for project in service.projects {
-            print("\(project.domain.padding(toLength: 28, withPad: " ", startingAt: 0)) \(project.phpVersion.label)  \(project.path)")
+            let runtime = project.upstream.map { "→ \($0)" } ?? project.phpVersion.label
+            print("\(project.domain.padding(toLength: 28, withPad: " ", startingAt: 0)) \(runtime)  \(project.path)")
         }
 
     case "remove":

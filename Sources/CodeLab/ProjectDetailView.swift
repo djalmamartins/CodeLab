@@ -71,6 +71,7 @@ struct ProjectDetailView: View {
             }
             Spacer()
             let container = model.container(for: project)
+            if !project.isDockerApp {
             Label(container?.isRunning == true ? "Container \(project.name)" : "Container parado",
                   systemImage: container?.isRunning == true ? "shippingbox.fill" : "shippingbox")
                 .font(.callout.weight(.medium))
@@ -78,6 +79,7 @@ struct ProjectDetailView: View {
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
                 .glassEffect(.regular, in: .capsule)
+            }
             Label(model.hasCertificate(project) ? "HTTPS" : "Só HTTP", systemImage: model.hasCertificate(project) ? "lock.fill" : "lock.open")
                 .font(.callout.weight(.medium))
                 .padding(.horizontal, 12)
@@ -93,8 +95,10 @@ struct ProjectDetailView: View {
                     .buttonStyle(.glassProminent)
                 Button("Finder", systemImage: "folder") { model.openInFinder(project.folderURL) }
                 Button("Editor", systemImage: "chevron.left.forwardslash.chevron.right") { model.openInEditor(project.folderURL) }
-                Button("Terminal do projeto", systemImage: "terminal") { model.openProjectShell(project) }
-                    .help("Abre um shell dentro do container \(project.name), com PHP \(project.phpVersion.rawValue), composer e git")
+                if !project.isDockerApp {
+                    Button("Terminal do projeto", systemImage: "terminal") { model.openProjectShell(project) }
+                        .help("Abre um shell dentro do container \(project.name), com PHP \(project.phpVersion.rawValue), composer e git")
+                }
                 Spacer()
                 Menu {
                     if project.database == nil {
@@ -126,6 +130,13 @@ struct ProjectDetailView: View {
                 Text("Pasta").foregroundStyle(.secondary)
                 Text(project.path).textSelection(.enabled).lineLimit(1).truncationMode(.middle)
             }
+            if let upstream = project.upstream {
+                GridRow {
+                    Text("Ambiente").foregroundStyle(.secondary)
+                    Text("Docker próprio · \(upstream) · rede \(project.dockerNetwork ?? "—")\(project.websocket == true ? " · WebSocket" : "")")
+                        .textSelection(.enabled)
+                }
+            } else {
             GridRow {
                 Text("Pasta pública").foregroundStyle(.secondary)
                 Text(project.documentRoot.isEmpty ? "Raiz do projeto" : "\(project.documentRoot)/")
@@ -138,6 +149,7 @@ struct ProjectDetailView: View {
                 .labelsHidden()
                 .fixedSize()
                 .disabled(model.activity != nil)
+            }
             }
             GridRow {
                 Text("Banco").foregroundStyle(.secondary)

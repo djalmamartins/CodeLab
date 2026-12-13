@@ -40,6 +40,15 @@ public struct Project: Codable, Identifiable, Hashable, Sendable {
     /// Nome do banco no MariaDB, quando o projeto tem um.
     public var database: String?
     public var createdAt: Date
+    /// Projeto com ambiente Docker próprio (ex.: Moves, Connect): o Apache só encaminha para cá,
+    /// por exemplo http://moves-app-1:80. Nesse caso o CodeLab não cria container de PHP.
+    public var upstream: String?
+    /// Rede Docker em que o container do projeto está (o Apache do CodeLab entra nela).
+    public var dockerNetwork: String?
+    /// Encaminha conexões WebSocket (ex.: talk.connect.lab).
+    public var websocket: Bool?
+
+    public var isDockerApp: Bool { upstream != nil }
 
     public init(
         id: UUID = UUID(),
@@ -48,8 +57,14 @@ public struct Project: Codable, Identifiable, Hashable, Sendable {
         documentRoot: String,
         phpVersion: PHPVersion = .default,
         database: String? = nil,
-        createdAt: Date = Date()
+        createdAt: Date = Date(),
+        upstream: String? = nil,
+        dockerNetwork: String? = nil,
+        websocket: Bool? = nil
     ) {
+        self.upstream = upstream
+        self.dockerNetwork = dockerNetwork
+        self.websocket = websocket
         self.id = id
         self.name = name
         self.path = path

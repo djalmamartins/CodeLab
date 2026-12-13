@@ -14,12 +14,18 @@ public enum VirtualHostBuilder {
     }
 
     public static func configuration(for project: Project, hasCertificate: Bool, httpsPort: Int = 443) throws -> String {
-        try validate(path: project.documentRootPath)
+        if let upstream = project.upstream {
+            try validate(upstream: upstream)
+        } else {
+            try validate(path: project.documentRootPath)
+        }
         let names = """
             ServerName \(project.domain)
             ServerAlias \(project.aliases.joined(separator: " "))
         """
-        let site = siteBody(for: project)
+        let site = project.upstream == nil
+            ? siteBody(for: project)
+            : proxyBody(for: project, secure: false, port: httpsPort)
 
         guard hasCertificate else {
             return """
@@ -46,10 +52,43 @@ public enum VirtualHostBuilder {
             SSLEngine on
             SSLCertificateFile "\(containerCertsDirectory)/\(project.name).pem"
             SSLCertificateKeyFile "\(containerCertsDirectory)/\(project.name)-key.pem"
-        \(site)
+        \(project.upstream == nil ? site : proxyBody(for: project, secure: true, port: httpsPort))
         </VirtualHost>
 
         """
+    }
+
+    public static func validate(upstream: String) throws {
+        guard upstream.range(of: #"^https?://[A-Za-z0-9._-]+(:[0-9]{1,5})?$"#, options: .regularExpression) != nil else {
+            throw CodeLabError.commandFailed("Endereço do container inválido: \(upstream). Use algo como http://moves-app-1:80")
+        }
+    }
+
+    /// Encaminha tudo para o container do projeto, como o nginx do lab fazia.
+    private static func proxyBody(for project: Project, secure: Bool, port: Int) -> String {
+        let upstream = project.upstream ?? ""
+        let ws = upstream.replacingOccurrences(of: "http://", with: "ws://").replacingOccurrences(of: "https://", with: "wss://")
+        var lines = [
+            "    ProxyPreserveHost On",
+            "    ProxyTimeout 300",
+            "    LimitRequestBody 167772160",
+            "    RequestHeader set X-Forwarded-Proto \"\(secure ? "https" : "http")\"",
+            "    RequestHeader set X-Forwarded-Port \"\(port)\"",
+        ]
+        if project.websocket == true {
+            lines += [
+                "    RewriteEngine On",
+                "    RewriteCond %{HTTP:Upgrade} =websocket [NC]",
+                "    RewriteRule ^/(.*) \(ws)/$1 [P,L]",
+            ]
+        }
+        lines += [
+            "    ProxyPass / \(upstream)/",
+            "    ProxyPassReverse / \(upstream)/",
+            "    ErrorLog \"\(containerLogsDirectory)/\(project.name)-error.log\"",
+            "    CustomLog \"\(containerLogsDirectory)/\(project.name)-access.log\" combined",
+        ]
+        return lines.joined(separator: "\n")
     }
 
     private static func siteBody(for project: Project) -> String {

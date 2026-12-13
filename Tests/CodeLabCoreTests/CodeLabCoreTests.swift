@@ -215,3 +215,39 @@ final class ProjectContainersTests: XCTestCase {
         XCTAssertTrue(script.contains("exec '/usr/local/bin/docker' 'exec' '-it' '-w' '/Users/dj/it'\\''s' 'blog' 'bash'"))
     }
 }
+
+final class DockerAppTests: XCTestCase {
+    let connect = Project(name: "connect", path: "/Volumes/SSD/Development/Projects/connect", documentRoot: "",
+                          upstream: "http://connect-erp-app-1:80", dockerNetwork: "lab-network", websocket: true)
+
+    func testProxyVirtualHost() throws {
+        let conf = try VirtualHostBuilder.configuration(for: connect, hasCertificate: true, httpsPort: 8743)
+        XCTAssertTrue(conf.contains("ServerAlias www.connect.lab *.connect.lab"))
+        XCTAssertTrue(conf.contains("ProxyPass / http://connect-erp-app-1:80/"))
+        XCTAssertTrue(conf.contains("RewriteRule ^/(.*) ws://connect-erp-app-1:80/$1 [P,L]"))
+        XCTAssertTrue(conf.contains("RequestHeader set X-Forwarded-Proto \"https\""))
+        XCTAssertFalse(conf.contains("DocumentRoot"))
+        XCTAssertFalse(conf.contains("proxy:fcgi"))
+    }
+
+    func testComposeJoinsNetworkWithoutPHPContainer() {
+        let yaml = ProjectContainers.composeFile(for: [connect])
+        XCTAssertFalse(yaml.contains("container_name: connect"))
+        XCTAssertTrue(yaml.contains("  httpd:\n    networks:\n      default: {}\n      lab-network: {}"))
+        XCTAssertTrue(yaml.contains("aliases: [codelab-mailpit]"))
+        XCTAssertTrue(yaml.contains("networks:\n  lab-network:\n    external: true"))
+    }
+
+    func testRejectsBadUpstream() {
+        XCTAssertThrowsError(try VirtualHostBuilder.validate(upstream: "http://x/\";rm"))
+        XCTAssertNoThrow(try VirtualHostBuilder.validate(upstream: "http://moves-app-1:80"))
+    }
+
+    func testOldRegistryStillDecodes() throws {
+        let json = #"[{"id":"7E1D4C2A-1111-4222-8333-944455556666","name":"loja","path":"/x","documentRoot":"","phpVersion":"8.3","createdAt":"2026-12-13T10:00:00Z"}]"#
+        let decoder = JSONDecoder(); decoder.dateDecodingStrategy = .iso8601
+        let projects = try decoder.decode([Project].self, from: Data(json.utf8))
+        XCTAssertNil(projects[0].upstream)
+        XCTAssertFalse(projects[0].isDockerApp)
+    }
+}

@@ -3,14 +3,21 @@ import Foundation
 /// Cada projeto roda num container de PHP próprio, com o nome do projeto (o nome da pasta).
 /// Este arquivo gera generated/projects.compose.yaml a partir da lista de projetos.
 public enum ProjectContainers {
-    public static func composeFile(for projects: [Project]) -> String {
-        guard !projects.isEmpty else {
+    public static func composeFile(for allProjects: [Project]) -> String {
+        let projects = allProjects.filter { !$0.isDockerApp }
+        let networks = Array(Set(allProjects.compactMap(\.dockerNetwork))).sorted()
+        guard !projects.isEmpty || !networks.isEmpty else {
             return "# Gerado pelo CodeLab. Nenhum projeto ainda.\nservices: {}\n"
         }
         var lines = [
             "# Gerado pelo CodeLab: um container de PHP por projeto. Alterações manuais serão sobrescritas.",
             "services:",
         ]
+        if !networks.isEmpty {
+            // O Apache entra nas redes dos projetos que têm ambiente Docker próprio.
+            lines += ["  httpd:", "    networks:", "      default: {}"] + networks.map { "      \($0): {}" }
+            lines += ["  mailpit:", "    networks:", "      default: {}"] + networks.map { "      \($0):\n        aliases: [codelab-mailpit]" }
+        }
         for project in projects.sorted(by: { $0.name < $1.name }) {
             lines += [
                 "  \(project.name):",
@@ -30,6 +37,9 @@ public enum ProjectContainers {
                 "      - db",
                 "      - mailpit",
             ]
+        }
+        if !networks.isEmpty {
+            lines += ["networks:"] + networks.map { "  \($0):\n    external: true" }
         }
         return lines.joined(separator: "\n") + "\n"
     }

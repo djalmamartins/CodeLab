@@ -144,6 +144,28 @@ public final class ProjectService: @unchecked Sendable {
         return (project, report)
     }
 
+    /// Registra um app que já tem ambiente Docker próprio (ex.: Moves): o CodeLab cuida do domínio
+    /// <nome>.lab, do HTTPS e encaminha para o container. Containers, bancos e arquivos do app não mudam.
+    public func adoptDockerApp(name: String, upstream: String, network: String, folder: URL?, websocket: Bool) async throws -> (Project, ApplyReport) {
+        try ProjectName.validate(name)
+        guard !projects.contains(where: { $0.name == name }) else { throw CodeLabError.projectAlreadyExists(name) }
+        try VirtualHostBuilder.validate(upstream: upstream)
+        guard network.range(of: #"^[A-Za-z0-9][A-Za-z0-9_.-]*$"#, options: .regularExpression) != nil else {
+            throw CodeLabError.commandFailed("Nome de rede inválido: \(network)")
+        }
+        let project = Project(
+            name: name,
+            path: folder?.standardizedFileURL.path ?? NSHomeDirectory(),
+            documentRoot: "",
+            upstream: upstream,
+            dockerNetwork: network,
+            websocket: websocket
+        )
+        try register(project)
+        let report = try await apply(project, createDatabase: false)
+        return (project, report)
+    }
+
     /// Salva mudanças (versão do PHP, pasta pública) e reaplica a configuração.
     public func update(_ project: Project) async throws -> ApplyReport {
         guard let index = projects.firstIndex(where: { $0.id == project.id }) else {
@@ -171,7 +193,7 @@ public final class ProjectService: @unchecked Sendable {
         certificates.removeCertificate(named: project.name)
         if await docker.isApacheRunning() {
             do { try await docker.reloadApache() } catch { report.warnings.append(error.localizedDescription) }
-            try? await docker.removeProjectContainer(project.name)
+            if !project.isDockerApp { try? await docker.removeProjectContainer(project.name) }
         }
         try writeProjectsCompose()
         return report
@@ -211,7 +233,12 @@ public final class ProjectService: @unchecked Sendable {
         try writeProjectsCompose()
         if await docker.isApacheRunning() {
             do {
-                try await docker.startProjectContainer(project.name, phpVersion: project.phpVersion)
+                if project.isDockerApp {
+                    let result = try await docker.compose(["up", "-d", "--no-deps", "httpd", "mailpit"])
+                    guard result.succeeded else { throw CodeLabError.commandFailed(result.combinedOutput) }
+                } else {
+                    try await docker.startProjectContainer(project.name, phpVersion: project.phpVersion)
+                }
                 try await docker.reloadApache()
             } catch {
                 // Volta ao estado anterior para não deixar o Apache com configuração quebrada.
