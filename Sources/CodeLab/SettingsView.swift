@@ -14,8 +14,13 @@ struct SettingsView: View {
                 folderRow("Pasta visível para o Docker", path: $draft.projectsRoot)
                 folderRow("Local padrão de novos projetos", path: $draft.defaultParentFolder)
             } footer: {
-                Text("Todo projeto precisa estar dentro da pasta visível para o Docker. O padrão é a sua pasta de usuário.")
-                    .foregroundStyle(.secondary)
+                if draft.isDefaultParentInsideRoot {
+                    Text("Todo projeto precisa estar dentro da pasta visível para o Docker. O padrão é a sua pasta de usuário.")
+                        .foregroundStyle(.secondary)
+                } else {
+                    Label("O local padrão está fora da pasta visível para o Docker. Projetos novos vão para \(draft.projectsRoot) até você corrigir.", systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                }
             }
 
             Section {

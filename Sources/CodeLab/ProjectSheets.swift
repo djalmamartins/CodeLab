@@ -14,7 +14,7 @@ struct NewProjectSheet: View {
     @State private var createDatabase = true
 
     private var name: String { ProjectName.suggestion(from: rawName) }
-    private var parent: URL { parentFolder ?? URL(fileURLWithPath: model.settings.defaultParentFolder, isDirectory: true) }
+    private var parent: URL { parentFolder ?? URL(fileURLWithPath: model.settings.effectiveParentFolder, isDirectory: true) }
     private var validationMessage: String? {
         guard !rawName.isEmpty else { return nil }
         do {

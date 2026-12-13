@@ -77,7 +77,7 @@ do {
     case "create":
         guard args.count > 1 else { print(usage); exit(1) }
         let parent = option("--in", in: args).map { URL(fileURLWithPath: $0, isDirectory: true) }
-            ?? URL(fileURLWithPath: service.settings.defaultParentFolder, isDirectory: true)
+            ?? URL(fileURLWithPath: service.settings.effectiveParentFolder, isDirectory: true)
         let request = NewProjectRequest(
             name: args[1],
             parentFolder: parent,

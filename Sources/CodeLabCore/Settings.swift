@@ -38,6 +38,15 @@ public struct CodeLabSettings: Codable, Equatable, Sendable {
         self.dnsPort = dnsPort
     }
 
+    /// O local padrão só vale se estiver dentro da pasta que o Docker enxerga; senão, usa a própria pasta.
+    public var isDefaultParentInsideRoot: Bool {
+        let root = (projectsRoot as NSString).standardizingPath
+        let parent = (defaultParentFolder as NSString).standardizingPath
+        return parent == root || parent.hasPrefix(root.hasSuffix("/") ? root : root + "/")
+    }
+
+    public var effectiveParentFolder: String { isDefaultParentInsideRoot ? defaultParentFolder : projectsRoot }
+
     /// Conteúdo do .env lido pelo docker compose.
     public var dotEnv: String {
         """

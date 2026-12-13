@@ -233,7 +233,7 @@ final class DockerAppTests: XCTestCase {
     func testComposeJoinsNetworkWithoutPHPContainer() {
         let yaml = ProjectContainers.composeFile(for: [connect])
         XCTAssertFalse(yaml.contains("container_name: connect"))
-        XCTAssertTrue(yaml.contains("  httpd:\n    networks:\n      default: {}\n      lab-network: {}"))
+        XCTAssertTrue(yaml.contains("  httpd:\n    networks:\n      default:\n        gw_priority: 100\n      lab-network: {}"))
         XCTAssertTrue(yaml.contains("aliases: [codelab-mailpit]"))
         XCTAssertTrue(yaml.contains("networks:\n  lab-network:\n    external: true"))
     }
@@ -327,5 +327,15 @@ final class DockerAppTests: XCTestCase {
         let plain = try VirtualHostBuilder.configuration(for: { var p = Project(name: "a-b", path: "/p", documentRoot: ""); p.preferWWW = true; return p }(), hasCertificate: false)
         XCTAssertTrue(plain.contains("^a\\-b\\.lab"))
         XCTAssertTrue(plain.contains("http://www.a-b.lab%1"))
+    }
+
+    func testDefaultParentMustBeInsideRoot() {
+        var settings = CodeLabSettings(projectsRoot: "/Volumes/SSD/Development", defaultParentFolder: "/Volumes/SSD/Users/x/Sites")
+        XCTAssertFalse(settings.isDefaultParentInsideRoot)
+        XCTAssertEqual(settings.effectiveParentFolder, "/Volumes/SSD/Development")
+        settings.defaultParentFolder = "/Volumes/SSD/Development/Projects"
+        XCTAssertTrue(settings.isDefaultParentInsideRoot)
+        settings.defaultParentFolder = "/Volumes/SSD/DevelopmentOld"
+        XCTAssertFalse(settings.isDefaultParentInsideRoot)
     }
 }

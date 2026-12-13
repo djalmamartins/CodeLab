@@ -15,8 +15,10 @@ public enum ProjectContainers {
         ]
         if !networks.isEmpty {
             // O Apache entra nas redes dos projetos que têm ambiente Docker próprio.
-            lines += ["  httpd:", "    networks:", "      default: {}"] + networks.map { "      \($0): {}" }
-            lines += ["  mailpit:", "    networks:", "      default: {}"] + networks.map { "      \($0):\n        aliases: [codelab-mailpit]" }
+            // gw_priority mantém a rede do CodeLab como principal: as portas publicadas e o IP com que
+            // o Mac chega aos sites (REMOTE_ADDR) não mudam a cada reinício.
+            lines += ["  httpd:", "    networks:", "      default:", "        gw_priority: 100"] + networks.map { "      \($0): {}" }
+            lines += ["  mailpit:", "    networks:", "      default:", "        gw_priority: 100"] + networks.map { "      \($0):\n        aliases: [codelab-mailpit]" }
         }
         for project in projects.sorted(by: { $0.name < $1.name }) {
             lines += [
