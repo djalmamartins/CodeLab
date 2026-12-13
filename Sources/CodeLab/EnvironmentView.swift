@@ -8,6 +8,8 @@ struct EnvironmentView: View {
     private let columns = [GridItem(.adaptive(minimum: 170), spacing: 14)]
 
     var body: some View {
+        // A ScrollView ocupa a janela toda (barra de rolagem sempre na borda direita);
+        // o conteúdo se reorganiza conforme a largura.
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
                 header
@@ -16,13 +18,24 @@ struct EnvironmentView: View {
                 } else {
                     servicesGrid
                 }
-                setupChecklist
-                shortcuts
+                // Em telas largas, configuração e ferramentas lado a lado; em janelas estreitas, uma embaixo da outra.
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .top, spacing: 28) {
+                        setupChecklist.frame(minWidth: 520, maxWidth: .infinity, alignment: .topLeading)
+                        shortcuts.frame(minWidth: 420, maxWidth: .infinity, alignment: .topLeading)
+                    }
+                    VStack(alignment: .leading, spacing: 28) {
+                        setupChecklist
+                        shortcuts
+                    }
+                }
                 if model.dockerRunning { DockerEnvironmentsSection() }
             }
             .padding(28)
-            .frame(maxWidth: 980, alignment: .leading)
+            .frame(maxWidth: 1600, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .center)
         }
+        .scrollIndicators(.automatic)
         .navigationTitle("Ambiente")
         .task { await model.refresh() }
     }
