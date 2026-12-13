@@ -1,0 +1,290 @@
+import Foundation
+
+public struct NewProjectRequest: Sendable {
+    public var name: String
+    /// Pasta onde a pasta do projeto será criada (a pasta final é parentFolder/name).
+    public var parentFolder: URL
+    public var layout: DocumentRootLayout
+    public var phpVersion: PHPVersion
+    public var createDatabase: Bool
+
+    public init(name: String, parentFolder: URL, layout: DocumentRootLayout = .publicFolder, phpVersion: PHPVersion = .default, createDatabase: Bool = true) {
+        self.name = name
+        self.parentFolder = parentFolder
+        self.layout = layout
+        self.phpVersion = phpVersion
+        self.createDatabase = createDatabase
+    }
+
+    public var folder: URL { parentFolder.appendingPathComponent(name, isDirectory: true) }
+}
+
+/// Avisos que não impedem a operação (por exemplo, ambiente parado ou mkcert ausente).
+public struct ApplyReport: Sendable {
+    public var warnings: [String] = []
+    public init() {}
+}
+
+/// Orquestra tudo o que acontece com um projeto: pasta, registro, certificado, Apache e banco.
+public final class ProjectService: @unchecked Sendable {
+    public let paths: CodeLabPaths
+    public let runner: CommandRunning
+    public private(set) var settings: CodeLabSettings
+    public private(set) var projects: [Project]
+
+    private let projectsFile: JSONFile<[Project]>
+    private let settingsFile: JSONFile<CodeLabSettings>
+
+    public init(paths: CodeLabPaths = .standard, runner: CommandRunning = ProcessRunner()) throws {
+        self.paths = paths
+        self.runner = runner
+        projectsFile = JSONFile(url: paths.projectsFile)
+        settingsFile = JSONFile(url: paths.settingsFile)
+        settings = try settingsFile.load() ?? CodeLabSettings()
+        projects = try projectsFile.load() ?? []
+        projects.sort { $0.name < $1.name }
+    }
+
+    public var docker: DockerEnvironment { DockerEnvironment(runner: runner, directory: paths.environmentDirectory) }
+    public var certificates: CertificateManager { CertificateManager(runner: runner, certsDirectory: paths.certsDirectory) }
+    public var system: SystemSetup { SystemSetup(runner: runner) }
+
+    public func installEnvironment(from template: URL) throws {
+        try EnvironmentInstaller(template: template, paths: paths).install(settings: settings)
+    }
+
+    public func updateSettings(_ newValue: CodeLabSettings) throws {
+        settings = newValue
+        try settingsFile.save(newValue)
+        if FileManager.default.fileExists(atPath: paths.environmentDirectory.path) {
+            try EnvironmentInstaller(template: paths.environmentDirectory, paths: paths).writeDotEnv(settings: newValue)
+        }
+    }
+
+    // MARK: - Projetos
+
+    public func create(_ request: NewProjectRequest) async throws -> (Project, ApplyReport) {
+        try ProjectName.validate(request.name)
+        guard !projects.contains(where: { $0.name == request.name }) else {
+            throw CodeLabError.projectAlreadyExists(request.name)
+        }
+        let folder = request.folder.standardizedFileURL
+        try checkInsideProjectsRoot(folder)
+
+        let fm = FileManager.default
+        if fm.fileExists(atPath: folder.path) {
+            let contents = (try? fm.contentsOfDirectory(atPath: folder.path))?.filter { $0 != ".DS_Store" } ?? []
+            guard contents.isEmpty else { throw CodeLabError.folderNotEmpty(folder.path) }
+        }
+
+        let project = Project(
+            name: request.name,
+            path: folder.path,
+            documentRoot: request.layout.rawValue,
+            phpVersion: request.phpVersion,
+            database: request.createDatabase ? ProjectName.databaseName(for: request.name) : nil
+        )
+        try VirtualHostBuilder.validate(path: project.documentRootPath)
+
+        let documentRoot = URL(fileURLWithPath: project.documentRootPath, isDirectory: true)
+        try fm.createDirectory(at: documentRoot, withIntermediateDirectories: true)
+        try Self.welcomePage(for: project).write(to: documentRoot.appendingPathComponent("index.php"), atomically: true, encoding: .utf8)
+
+        try register(project)
+        let report = try await apply(project, createDatabase: request.createDatabase)
+        return (project, report)
+    }
+
+    /// Registra uma pasta que já existe, sem mexer nos arquivos dela.
+    public func adopt(folder: URL, name: String? = nil, phpVersion: PHPVersion = .default, documentRoot: String? = nil, createDatabase: Bool = false) async throws -> (Project, ApplyReport) {
+        let folder = folder.standardizedFileURL
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: folder.path, isDirectory: &isDirectory), isDirectory.boolValue else {
+            throw CodeLabError.folderMissing(folder.path)
+        }
+        try checkInsideProjectsRoot(folder)
+        let projectName = name ?? ProjectName.suggestion(from: folder.lastPathComponent)
+        try ProjectName.validate(projectName)
+        guard !projects.contains(where: { $0.name == projectName }) else {
+            throw CodeLabError.projectAlreadyExists(projectName)
+        }
+        let project = Project(
+            name: projectName,
+            path: folder.path,
+            documentRoot: documentRoot ?? FileBrowser.detectDocumentRoot(in: folder),
+            phpVersion: phpVersion,
+            database: createDatabase ? ProjectName.databaseName(for: projectName) : nil
+        )
+        try VirtualHostBuilder.validate(path: project.documentRootPath)
+        try register(project)
+        let report = try await apply(project, createDatabase: createDatabase)
+        return (project, report)
+    }
+
+    /// Salva mudanças (versão do PHP, pasta pública) e reaplica a configuração.
+    public func update(_ project: Project) async throws -> ApplyReport {
+        guard let index = projects.firstIndex(where: { $0.id == project.id }) else {
+            throw CodeLabError.commandFailed("Projeto não encontrado.")
+        }
+        try VirtualHostBuilder.validate(path: project.documentRootPath)
+        let previous = projects[index]
+        projects[index] = project
+        do {
+            try projectsFile.save(projects)
+            return try await apply(project, createDatabase: project.database != nil && previous.database == nil)
+        } catch {
+            projects[index] = previous
+            try? projectsFile.save(projects)
+            throw error
+        }
+    }
+
+    /// Tira o projeto do CodeLab. Os arquivos e o banco ficam intactos.
+    public func remove(_ project: Project) async throws -> ApplyReport {
+        var report = ApplyReport()
+        projects.removeAll { $0.id == project.id }
+        try projectsFile.save(projects)
+        try? FileManager.default.removeItem(at: siteFile(for: project))
+        certificates.removeCertificate(named: project.name)
+        if await docker.isApacheRunning() {
+            do { try await docker.reloadApache() } catch { report.warnings.append(error.localizedDescription) }
+        }
+        return report
+    }
+
+    /// Gera certificado, escreve o vhost, recarrega o Apache e cria o banco.
+    @discardableResult
+    public func apply(_ project: Project, createDatabase: Bool) async throws -> ApplyReport {
+        var report = ApplyReport()
+        let certs = certificates
+
+        var hasCertificate = certs.hasCertificate(named: project.name)
+        if !hasCertificate {
+            if certs.isAvailable {
+                do {
+                    try await certs.issue(for: project)
+                    hasCertificate = true
+                } catch {
+                    report.warnings.append("Não deu para gerar o HTTPS: \(error.localizedDescription)")
+                }
+            } else {
+                report.warnings.append("mkcert não está instalado, então o projeto ficou só com HTTP. Instale com: brew install mkcert")
+            }
+        }
+
+        let file = siteFile(for: project)
+        let previous = try? Data(contentsOf: file)
+        try FileManager.default.createDirectory(at: paths.sitesDirectory, withIntermediateDirectories: true)
+        try VirtualHostBuilder.configuration(for: project, hasCertificate: hasCertificate)
+            .write(to: file, atomically: true, encoding: .utf8)
+        try await writeServicesConfiguration()
+
+        if await docker.isApacheRunning() {
+            do {
+                try await docker.reloadApache()
+            } catch {
+                // Volta ao estado anterior para não deixar o Apache com configuração quebrada.
+                if let previous { try? previous.write(to: file) } else { try? FileManager.default.removeItem(at: file) }
+                throw error
+            }
+        } else {
+            report.warnings.append("O ambiente está parado. O site passa a responder quando você iniciar o ambiente.")
+        }
+
+        if createDatabase, let database = project.database {
+            if await docker.isRunning("db") {
+                try await docker.createDatabase(database, rootPassword: settings.dbRootPassword)
+            } else {
+                report.warnings.append("O banco \(database) será criado quando o ambiente estiver rodando. Use \"Criar banco\" depois de iniciar.")
+            }
+        }
+        return report
+    }
+
+    /// Regenera toda a configuração (útil depois de iniciar o ambiente ou mudar ajustes).
+    public func syncAll() async throws -> ApplyReport {
+        var report = ApplyReport()
+        for project in projects {
+            let partial = try await apply(project, createDatabase: project.database != nil)
+            report.warnings.append(contentsOf: partial.warnings.filter { !report.warnings.contains($0) })
+        }
+        if projects.isEmpty { try await writeServicesConfiguration() }
+        return report
+    }
+
+    public func createDatabase(for project: Project) async throws {
+        guard let database = project.database else { return }
+        try await docker.createDatabase(database, rootPassword: settings.dbRootPassword)
+    }
+
+    public func siteFile(for project: Project) -> URL {
+        paths.sitesDirectory.appendingPathComponent("\(project.name).conf")
+    }
+
+    // MARK: - Interno
+
+    private func register(_ project: Project) throws {
+        projects.append(project)
+        projects.sort { $0.name < $1.name }
+        try projectsFile.save(projects)
+    }
+
+    /// HTTPS de phpmyadmin.lab e mail.lab. Sem certificado eles continuam acessíveis por HTTP.
+    private func writeServicesConfiguration() async throws {
+        let file = paths.sitesDirectory.appendingPathComponent("_services.conf")
+        let certs = certificates
+        if !certs.hasCertificate(named: "_services") && certs.isAvailable {
+            try? await certs.issueServicesCertificate()
+        }
+        if certs.hasCertificate(named: "_services") {
+            try VirtualHostBuilder.servicesConfiguration().write(to: file, atomically: true, encoding: .utf8)
+        }
+    }
+
+    func checkInsideProjectsRoot(_ folder: URL) throws {
+        let root = URL(fileURLWithPath: settings.projectsRoot).standardizedFileURL.resolvingSymlinksInPath().path
+        let target = folder.standardizedFileURL.resolvingSymlinksInPath().path
+        guard target == root || target.hasPrefix(root.hasSuffix("/") ? root : root + "/") else {
+            throw CodeLabError.outsideProjectsRoot(folder: folder.path, root: settings.projectsRoot)
+        }
+    }
+
+    static func welcomePage(for project: Project) -> String {
+        """
+        <?php
+        // Página inicial criada pelo CodeLab. Pode apagar quando começar o projeto.
+        $database = \(project.database.map { "'\($0)'" } ?? "null");
+        $dbStatus = 'sem banco';
+        if ($database) {
+            try {
+                new PDO("mysql:host=db;dbname=$database;charset=utf8mb4", 'root', getenv('CODELAB_DB_ROOT_PASSWORD') ?: 'root');
+                $dbStatus = "conectado a $database";
+            } catch (Throwable $e) {
+                $dbStatus = 'erro: ' . $e->getMessage();
+            }
+        }
+        ?>
+        <!doctype html>
+        <html lang="pt-BR">
+        <head>
+            <meta charset="utf-8">
+            <title>\(project.name)</title>
+            <style>
+                body { font: 16px -apple-system, system-ui, sans-serif; display: grid; place-items: center; min-height: 100vh; margin: 0; background: #f5f5f7; color: #1d1d1f; }
+                main { text-align: center; }
+                h1 { font-weight: 600; margin-bottom: .25em; }
+                p { color: #6e6e73; margin: .25em 0; }
+            </style>
+        </head>
+        <body>
+            <main>
+                <h1>\(project.name)</h1>
+                <p>PHP <?= PHP_VERSION ?> · Banco: <?= htmlspecialchars($dbStatus) ?></p>
+                <p><?= htmlspecialchars(__DIR__) ?></p>
+            </main>
+        </body>
+        </html>
+
+        """
+    }
+}

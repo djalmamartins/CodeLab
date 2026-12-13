@@ -1,0 +1,94 @@
+import Foundation
+
+public struct CodeLabSettings: Codable, Equatable, Sendable {
+    /// Pasta do Mac montada nos containers. Todo projeto precisa estar dentro dela.
+    public var projectsRoot: String
+    /// Local sugerido ao criar um projeto novo.
+    public var defaultParentFolder: String
+    /// Bundle id do editor usado pelo botão "Abrir no editor".
+    public var editorBundleID: String
+    public var dbRootPassword: String
+    public var httpPort: Int
+    public var httpsPort: Int
+    public var dbPort: Int
+    public var dnsPort: Int
+
+    public init(
+        projectsRoot: String = NSHomeDirectory(),
+        defaultParentFolder: String = (NSHomeDirectory() as NSString).appendingPathComponent("Sites"),
+        editorBundleID: String = "com.microsoft.VSCode",
+        dbRootPassword: String = "root",
+        httpPort: Int = 80,
+        httpsPort: Int = 443,
+        dbPort: Int = 3306,
+        dnsPort: Int = 1053
+    ) {
+        self.projectsRoot = projectsRoot
+        self.defaultParentFolder = defaultParentFolder
+        self.editorBundleID = editorBundleID
+        self.dbRootPassword = dbRootPassword
+        self.httpPort = httpPort
+        self.httpsPort = httpsPort
+        self.dbPort = dbPort
+        self.dnsPort = dnsPort
+    }
+
+    /// Conteúdo do .env lido pelo docker compose.
+    public var dotEnv: String {
+        """
+        # Gerado pelo CodeLab. Mude pelos Ajustes do app.
+        CODELAB_PROJECTS_ROOT=\(projectsRoot)
+        CODELAB_DB_ROOT_PASSWORD=\(dbRootPassword)
+        CODELAB_HTTP_PORT=\(httpPort)
+        CODELAB_HTTPS_PORT=\(httpsPort)
+        CODELAB_DB_PORT=\(dbPort)
+        CODELAB_DNS_PORT=\(dnsPort)
+
+        """
+    }
+}
+
+/// Onde o CodeLab guarda seus arquivos.
+public struct CodeLabPaths: Sendable {
+    public let supportDirectory: URL
+
+    public init(supportDirectory: URL) {
+        self.supportDirectory = supportDirectory
+    }
+
+    /// ~/Library/Application Support/CodeLab
+    public static var standard: CodeLabPaths {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
+        return CodeLabPaths(supportDirectory: base.appendingPathComponent("CodeLab", isDirectory: true))
+    }
+
+    public var environmentDirectory: URL { supportDirectory.appendingPathComponent("environment", isDirectory: true) }
+    public var projectsFile: URL { supportDirectory.appendingPathComponent("projects.json") }
+    public var settingsFile: URL { supportDirectory.appendingPathComponent("settings.json") }
+    public var sitesDirectory: URL { environmentDirectory.appendingPathComponent("generated/sites", isDirectory: true) }
+    public var certsDirectory: URL { environmentDirectory.appendingPathComponent("generated/certs", isDirectory: true) }
+    public var logsDirectory: URL { environmentDirectory.appendingPathComponent("generated/logs", isDirectory: true) }
+}
+
+/// Lê e grava JSON de forma atômica.
+public struct JSONFile<Value: Codable>: Sendable {
+    public let url: URL
+
+    public init(url: URL) { self.url = url }
+
+    public func load() throws -> Value? {
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try decoder.decode(Value.self, from: Data(contentsOf: url))
+    }
+
+    public func save(_ value: Value) throws {
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        try encoder.encode(value).write(to: url, options: .atomic)
+    }
+}

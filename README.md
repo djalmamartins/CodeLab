@@ -1,129 +1,88 @@
-# CodeLab
+# CodeLab 2
 
-**CodeLab** is a native macOS local-development manager for projects hosted with XAMPP.
+App nativo para macOS que monta e gerencia um ambiente local de desenvolvimento PHP em **Docker**.
+Você escolhe o nome e onde a pasta do projeto fica, e o CodeLab cria tudo: a pasta, o domínio
+`https://<nome>.lab`, o certificado HTTPS, o virtual host do Apache e o banco `<nome>_db`.
 
-Version: **1.0.0**  
-Platform: **macOS 13+**  
-Runtime: **Swift / SwiftUI**
+A versão 1 (app sobre o XAMPP) está preservada na branch [`v1`](../../tree/v1) e na tag `v1.0.0`.
 
-## What CodeLab manages
+## O que vem no ambiente
 
-CodeLab is focused on the local project workflow:
+| Serviço | Para quê | Endereço |
+|---|---|---|
+| Apache 2.4 | Serve todos os projetos | `https://<nome>.lab`, `www.<nome>.lab`, `*.<nome>.lab` |
+| PHP 8.1, 8.2, 8.3, 8.4 (FPM) | Versão escolhida por projeto | — |
+| MariaDB 11.4 | Bancos dos projetos | `db:3306` no PHP, `127.0.0.1:3306` no Mac (root / root) |
+| phpMyAdmin | Administrar os bancos | `https://phpmyadmin.lab` |
+| Mailpit | Todo e-mail enviado pelo PHP fica preso aqui | `https://mail.lab` |
+| DNS local | Responde `*.lab` com 127.0.0.1 e recusa todo o resto | `127.0.0.1:1053` |
 
-- discovers projects under the configured XAMPP `htdocs`;
-- integrates existing projects without replacing source code;
-- creates `www.<project>.lab` development domains;
-- supports project subdomains;
-- creates and repairs mkcert HTTPS certificates;
-- creates and associates MariaDB databases;
-- initializes and inspects Git repositories;
-- detects real project DocumentRoots;
-- creates safe `.htaccess` defaults when needed;
-- provides Project Doctor diagnostics and Protected Repair;
-- creates configuration backups before risky managed changes;
-- monitors Apache and MariaDB runtime state;
-- opens projects in Finder, Terminal, VS Code or browser.
+Tudo escuta só em `127.0.0.1`: nada fica acessível pela rede.
 
-Interactive Services control and LAN Network Mode are intentionally deferred beyond 1.0.
+## Requisitos
 
-## Requirements
+- macOS 26 (Tahoe) em Apple Silicon. A interface usa o Liquid Glass, que só existe a partir do macOS 26.
+- Xcode 26 para compilar.
+- Docker Desktop (ou OrbStack).
+- mkcert para o HTTPS: `brew install mkcert`.
 
-- macOS 13 or newer
-- XAMPP for macOS
-- Homebrew recommended
-- mkcert
-- dnsmasq
-- Git
-- Visual Studio Code optional
-
-## Development
-
-```bash
-cd ~/Documents/CodeLab
-swift run CodeLab
-```
-
-For a clean build:
-
-```bash
-rm -rf .build
-swift run CodeLab
-```
-
-## Release validation
-
-Run the complete local release gate:
-
-```bash
-chmod +x scripts/*.sh
-./scripts/release-preflight.sh
-```
-
-The preflight checks:
-
-- package description;
-- CodeLabCore debug build;
-- production application build;
-- complete Swift test suite;
-- official brand resources;
-- repository hygiene;
-- hidden/deferred modules;
-- unsafe process commands;
-- native `CodeLab.app` creation;
-- Info.plist metadata;
-- app signature verification.
-
-## Build the macOS application
+## Compilar e instalar
 
 ```bash
 ./scripts/build-app.sh
+mv dist/CodeLab.app /Applications/
 ```
 
-Output:
+Para desenvolver: `swift run CodeLab`.
 
-```text
-dist/CodeLab.app
-```
+## Primeiro uso
 
-## Build the DMG
+1. Abra o Docker Desktop.
+2. No CodeLab, em **Ambiente**, siga a lista "Configuração do Mac":
+   - **Domínios .lab**: cria `/etc/resolver/lab` (pede a senha uma vez).
+   - **HTTPS confiável**: confia na autoridade local do mkcert (pede a senha uma vez).
+3. Clique em **Iniciar**. Na primeira vez as imagens são construídas, o que leva alguns minutos.
+4. Clique em **+** para criar um projeto, ou em **⋯ › Adotar pasta existente** para registrar um
+   projeto que já existe (por exemplo, do `htdocs` do XAMPP). Adotar não altera nenhum arquivo.
+
+Na tela de cada projeto há botões para abrir no navegador, no Finder, no editor (VS Code por padrão,
+muda nos Ajustes) e no Terminal, além da lista de arquivos e do log de erros do Apache.
+
+## Onde ficam as coisas
+
+- Projetos: em qualquer pasta dentro da sua pasta de usuário (o Docker monta `~` com o mesmo caminho
+  dentro dos containers). Dá para mudar em **Ajustes › Pasta visível para o Docker**.
+- Dados do CodeLab: `~/Library/Application Support/CodeLab/` (`projects.json`, `settings.json` e o
+  ambiente Docker em `environment/`, com os vhosts, certificados e logs gerados).
+
+## Linha de comando
+
+As mesmas operações do app, úteis no Terminal:
 
 ```bash
-./scripts/build-dmg.sh
+swift run codelab-cli setup            # instala o ambiente
+swift run codelab-cli up               # liga
+swift run codelab-cli create loja --in ~/Sites --php 8.3
+swift run codelab-cli adopt ~/Sites/site-antigo --php 8.1
+swift run codelab-cli list
+swift run codelab-cli status
+swift run codelab-cli down
 ```
 
-Output:
+## Estrutura do código
 
 ```text
-dist/CodeLab-1.0.0.dmg
+environment/            docker compose, imagens do Apache, PHP e DNS
+Sources/CodeLabCore/    lógica sem interface (projetos, vhosts, mkcert, Docker); roda e é testada no Linux também
+Sources/CodeLab/        app SwiftUI com Liquid Glass
+Sources/codelab-cli/    linha de comando
+Tests/                  testes do núcleo (swift test)
+scripts/build-app.sh    gera dist/CodeLab.app
 ```
 
-## Signing
+## O que mudou em relação à v1
 
-Without a Developer ID certificate, CodeLab uses an ad-hoc signature for local testing.
-
-For a public release, set a Developer ID identity:
-
-```bash
-export CODELAB_SIGN_IDENTITY="Developer ID Application: Your Name (TEAMID)"
-./scripts/build-app.sh
-```
-
-Public distribution additionally requires Apple notarization.
-
-## Safety
-
-CodeLab avoids broad process termination commands and verifies XAMPP ownership before any PID-scoped fallback operation.
-
-Project source code and MariaDB data are not silently deleted by Repair or Backup/Restore.
-
-See:
-
-- `docs/INSTALLATION.md`
-- `docs/UNINSTALL.md`
-- `docs/SECURITY.md`
-- `docs/RELEASE_CHECKLIST_1.0.md`
-- `CHANGELOG.md`
-
-## Repository
-
-Generated application bundles and DMGs belong in `dist/` and are ignored by Git.
+- O ambiente roda em Docker: nada de editar o `httpd.conf` do XAMPP, nem Homebrew dnsmasq, nem senha a cada mudança.
+- Comandos externos leem a saída enquanto rodam (a v1 travava com saídas grandes, como exportar um banco).
+- Os dois passos que precisam de administrador rodam um script em arquivo, sem camadas de aspas.
+- Remover um projeto nunca apaga arquivos nem banco.

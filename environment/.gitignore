@@ -1,0 +1,5 @@
+.env
+generated/sites/*
+generated/certs/*
+generated/logs/*
+!generated/*/.gitkeep

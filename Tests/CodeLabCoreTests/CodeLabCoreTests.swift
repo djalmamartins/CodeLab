@@ -1,0 +1,172 @@
+@testable import CodeLabCore
+import Foundation
+import XCTest
+
+final class ProjectNameTests: XCTestCase {
+    func testValidNames() throws {
+        for name in ["loja", "loja-da-ana", "a1", "x"] { XCTAssertNoThrow(try ProjectName.validate(name), name) }
+    }
+
+    func testInvalidNames() {
+        for name in ["", "Loja", "-loja", "loja-", "loja_da_ana", "loja.lab", "www", "phpmyadmin", String(repeating: "a", count: 41)] {
+            XCTAssertThrowsError(try ProjectName.validate(name), name)
+        }
+    }
+
+    func testSuggestion() {
+        XCTAssertEqual(ProjectName.suggestion(from: "Loja da Ana"), "loja-da-ana")
+        XCTAssertEqual(ProjectName.suggestion(from: "Ação_Única 2!"), "acao-unica-2")
+        XCTAssertEqual(ProjectName.suggestion(from: "--x--"), "x")
+    }
+
+    func testDatabaseName() {
+        XCTAssertEqual(ProjectName.databaseName(for: "loja-da-ana"), "loja_da_ana_db")
+    }
+}
+
+final class VirtualHostTests: XCTestCase {
+    let project = Project(name: "loja", path: "/Users/dj/Sites/loja", documentRoot: "public", phpVersion: .php81)
+
+    func testHTTPOnly() throws {
+        let conf = try VirtualHostBuilder.configuration(for: project, hasCertificate: false)
+        XCTAssertTrue(conf.contains("ServerName loja.lab"))
+        XCTAssertTrue(conf.contains("ServerAlias www.loja.lab *.loja.lab"))
+        XCTAssertTrue(conf.contains("DocumentRoot \"/Users/dj/Sites/loja/public\""))
+        XCTAssertTrue(conf.contains("proxy:fcgi://php81:9000"))
+        XCTAssertTrue(conf.contains("<FilesMatch \"\\.php$\">"))
+        XCTAssertFalse(conf.contains("443"))
+    }
+
+    func testHTTPSRedirects() throws {
+        let conf = try VirtualHostBuilder.configuration(for: project, hasCertificate: true)
+        XCTAssertTrue(conf.contains("<VirtualHost *:443>"))
+        XCTAssertTrue(conf.contains("RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=302,L]"))
+        XCTAssertTrue(conf.contains("/usr/local/apache2/conf/certs/loja.pem"))
+    }
+
+    func testRejectsQuotesInPath() {
+        var bad = project
+        bad.path = "/Users/dj/\"evil"
+        XCTAssertThrowsError(try VirtualHostBuilder.configuration(for: bad, hasCertificate: false))
+    }
+}
+
+final class DockerStatusTests: XCTestCase {
+    func testParsesLinePerObject() {
+        let output = """
+        {"Service":"db","State":"running","Status":"Up 2 minutes"}
+        {"Service":"httpd","State":"exited","Status":"Exited (1)"}
+        """
+        let status = DockerEnvironment.parseStatus(output)
+        XCTAssertEqual(status.map(\.service), ["httpd", "db"])
+        XCTAssertFalse(status[0].isRunning)
+        XCTAssertTrue(status[1].isRunning)
+    }
+
+    func testParsesArray() {
+        let status = DockerEnvironment.parseStatus(#"[{"Service":"dns","State":"running","Status":"Up"}]"#)
+        XCTAssertEqual(status.first?.service, "dns")
+    }
+}
+
+final class ProcessRunnerTests: XCTestCase {
+    /// A v1 travava quando um comando escrevia mais que o buffer do pipe.
+    func testLargeOutputDoesNotHang() async throws {
+        let result = try await ProcessRunner().run("/bin/sh", ["-c", "yes a | head -c 2000000; echo erro >&2"])
+        XCTAssertEqual(result.stdout.count, 2_000_000)
+        XCTAssertEqual(result.stderr, "erro\n")
+    }
+
+    func testInput() async throws {
+        let result = try await ProcessRunner().run("/bin/cat", [], cwd: nil, input: Data("olá".utf8))
+        XCTAssertEqual(result.stdout, "olá")
+    }
+}
+
+/// Runner falso: docker parado, mkcert inexistente.
+struct OfflineRunner: CommandRunning {
+    func run(_ executable: String, _ arguments: [String], cwd: URL?, input: Data?) async throws -> CommandResult {
+        CommandResult(exitCode: 1, stdout: "", stderr: "offline")
+    }
+}
+
+final class ProjectServiceTests: XCTestCase {
+    var root: URL!
+    var service: ProjectService!
+
+    override func setUpWithError() throws {
+        root = FileManager.default.temporaryDirectory.appendingPathComponent("codelab-tests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let paths = CodeLabPaths(supportDirectory: root.appendingPathComponent("support"))
+        service = try ProjectService(paths: paths, runner: OfflineRunner())
+        var settings = service.settings
+        settings.projectsRoot = root.appendingPathComponent("projects").path
+        try service.updateSettings(settings)
+    }
+
+    override func tearDownWithError() throws {
+        try? FileManager.default.removeItem(at: root)
+    }
+
+    func testCreateScaffoldsAndRegisters() async throws {
+        let parent = root.appendingPathComponent("projects/clientes")
+        let (project, report) = try await service.create(NewProjectRequest(name: "loja", parentFolder: parent))
+        XCTAssertEqual(project.path, parent.appendingPathComponent("loja").path)
+        XCTAssertEqual(project.database, "loja_db")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: project.documentRootPath + "/index.php"))
+        let conf = try String(contentsOf: service.siteFile(for: project), encoding: .utf8)
+        XCTAssertTrue(conf.contains("ServerName loja.lab"))
+        XCTAssertFalse(report.warnings.isEmpty, "Ambiente parado deve gerar aviso")
+
+        let reloaded = try ProjectService(paths: service.paths, runner: OfflineRunner())
+        XCTAssertEqual(reloaded.projects.map(\.name), ["loja"])
+    }
+
+    func testRejectsFolderOutsideRoot() async {
+        do {
+            _ = try await service.create(NewProjectRequest(name: "fora", parentFolder: URL(fileURLWithPath: "/tmp/fora-\(UUID())")))
+            XCTFail("deveria falhar")
+        } catch let error as CodeLabError {
+            guard case .outsideProjectsRoot = error else { return XCTFail("\(error)") }
+        } catch { XCTFail("\(error)") }
+    }
+
+    func testRejectsDuplicatesAndNonEmptyFolders() async throws {
+        let parent = root.appendingPathComponent("projects")
+        _ = try await service.create(NewProjectRequest(name: "loja", parentFolder: parent))
+        do {
+            _ = try await service.create(NewProjectRequest(name: "loja", parentFolder: parent))
+            XCTFail("duplicado")
+        } catch {}
+        let existing = parent.appendingPathComponent("blog")
+        try FileManager.default.createDirectory(at: existing, withIntermediateDirectories: true)
+        try "x".write(to: existing.appendingPathComponent("a.txt"), atomically: true, encoding: .utf8)
+        do {
+            _ = try await service.create(NewProjectRequest(name: "blog", parentFolder: parent))
+            XCTFail("pasta não vazia")
+        } catch {}
+    }
+
+    func testAdoptDetectsPublicFolderAndKeepsFiles() async throws {
+        let folder = root.appendingPathComponent("projects/Meu Site")
+        try FileManager.default.createDirectory(at: folder.appendingPathComponent("public"), withIntermediateDirectories: true)
+        try "<?php".write(to: folder.appendingPathComponent("public/index.php"), atomically: true, encoding: .utf8)
+        let (project, _) = try await service.adopt(folder: folder)
+        XCTAssertEqual(project.name, "meu-site")
+        XCTAssertEqual(project.documentRoot, "public")
+
+        _ = try await service.remove(project)
+        XCTAssertTrue(service.projects.isEmpty)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent("public/index.php").path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: service.siteFile(for: project).path))
+    }
+
+    func testFileBrowserSortsFoldersFirst() throws {
+        let dir = root.appendingPathComponent("browse")
+        try FileManager.default.createDirectory(at: dir.appendingPathComponent("zeta"), withIntermediateDirectories: true)
+        try "a".write(to: dir.appendingPathComponent("alpha.php"), atomically: true, encoding: .utf8)
+        try "h".write(to: dir.appendingPathComponent(".env"), atomically: true, encoding: .utf8)
+        XCTAssertEqual(try FileBrowser.list(dir).map(\.name), ["zeta", "alpha.php"])
+        XCTAssertEqual(try FileBrowser.list(dir, showHidden: true).map(\.name), ["zeta", ".env", "alpha.php"])
+    }
+}

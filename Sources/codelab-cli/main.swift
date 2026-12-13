@@ -1,0 +1,127 @@
+import CodeLabCore
+import Foundation
+
+// Linha de comando do CodeLab: as mesmas operações do app, úteis no Terminal e em scripts.
+// Uso: swift run codelab-cli <comando>
+
+let usage = """
+Uso: codelab-cli <comando>
+
+  setup [pasta-raiz]                 Instala o ambiente e define a pasta que o Docker enxerga
+  up | down | status                 Liga, desliga ou mostra os serviços
+  create <nome> [--in <pasta>] [--php 8.1|8.2|8.3|8.4] [--root] [--no-db]
+                                     Cria a pasta, o domínio <nome>.lab, o HTTPS e o banco
+  adopt <pasta> [--name <nome>] [--php <versão>] [--db]
+                                     Registra uma pasta que já existe
+  list                               Lista os projetos
+  remove <nome>                      Tira o projeto do CodeLab (não apaga arquivos nem banco)
+  sync                               Regenera a configuração de todos os projetos
+  dns                                Configura /etc/resolver/lab (pede senha de administrador)
+
+Variável CODELAB_HOME troca a pasta de dados (padrão: ~/Library/Application Support/CodeLab).
+"""
+
+func option(_ name: String, in args: [String]) -> String? {
+    guard let index = args.firstIndex(of: name), index + 1 < args.count else { return nil }
+    return args[index + 1]
+}
+
+func printReport(_ report: ApplyReport) {
+    for warning in report.warnings { print("aviso: \(warning)") }
+}
+
+let paths: CodeLabPaths = ProcessInfo.processInfo.environment["CODELAB_HOME"]
+    .map { CodeLabPaths(supportDirectory: URL(fileURLWithPath: $0, isDirectory: true)) } ?? .standard
+let template = URL(fileURLWithPath: #filePath)
+    .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    .appendingPathComponent("environment", isDirectory: true)
+
+let args = Array(CommandLine.arguments.dropFirst())
+guard let command = args.first else {
+    print(usage)
+    exit(0)
+}
+
+do {
+    let service = try ProjectService(paths: paths)
+    switch command {
+    case "setup":
+        var settings = service.settings
+        if args.count > 1 { settings.projectsRoot = URL(fileURLWithPath: args[1]).standardizedFileURL.path }
+        try service.updateSettings(settings)
+        try service.installEnvironment(from: template)
+        print("Ambiente instalado em \(paths.environmentDirectory.path)")
+        print("Pasta visível para o Docker: \(settings.projectsRoot)")
+
+    case "up":
+        print("Subindo o ambiente (a primeira vez constrói as imagens e demora alguns minutos)…")
+        try service.installEnvironment(from: template)
+        try await service.docker.start()
+        printReport(try await service.syncAll())
+        print("Ambiente rodando.")
+
+    case "down":
+        try await service.docker.stop()
+        print("Ambiente parado.")
+
+    case "status":
+        for item in try await service.docker.status() {
+            print("\(item.service.padding(toLength: 12, withPad: " ", startingAt: 0)) \(item.status)")
+        }
+
+    case "create":
+        guard args.count > 1 else { print(usage); exit(1) }
+        let parent = option("--in", in: args).map { URL(fileURLWithPath: $0, isDirectory: true) }
+            ?? URL(fileURLWithPath: service.settings.defaultParentFolder, isDirectory: true)
+        let request = NewProjectRequest(
+            name: args[1],
+            parentFolder: parent,
+            layout: args.contains("--root") ? .projectRoot : .publicFolder,
+            phpVersion: option("--php", in: args).flatMap(PHPVersion.init(rawValue:)) ?? .default,
+            createDatabase: !args.contains("--no-db")
+        )
+        let (project, report) = try await service.create(request)
+        printReport(report)
+        print("Criado: \(project.path)")
+        print("Endereço: \(project.url(secure: service.certificates.hasCertificate(named: project.name)))")
+
+    case "adopt":
+        guard args.count > 1 else { print(usage); exit(1) }
+        let (project, report) = try await service.adopt(
+            folder: URL(fileURLWithPath: args[1], isDirectory: true),
+            name: option("--name", in: args),
+            phpVersion: option("--php", in: args).flatMap(PHPVersion.init(rawValue:)) ?? .default,
+            createDatabase: args.contains("--db")
+        )
+        printReport(report)
+        print("Adotado: \(project.name) → \(project.documentRootPath)")
+
+    case "list":
+        for project in service.projects {
+            print("\(project.domain.padding(toLength: 28, withPad: " ", startingAt: 0)) \(project.phpVersion.label)  \(project.path)")
+        }
+
+    case "remove":
+        guard args.count > 1, let project = service.projects.first(where: { $0.name == args[1] }) else {
+            print("Projeto não encontrado.")
+            exit(1)
+        }
+        printReport(try await service.remove(project))
+        print("Removido do CodeLab. Os arquivos continuam em \(project.path)")
+
+    case "sync":
+        printReport(try await service.syncAll())
+        print("Configuração regenerada.")
+
+    case "dns":
+        try await service.system.configureResolver(port: service.settings.dnsPort)
+        print("Pronto: *.lab agora resolve para 127.0.0.1")
+
+    default:
+        print(usage)
+        exit(1)
+    }
+} catch {
+    FileHandle.standardError.write(Data("erro: \(error.localizedDescription)\n".utf8))
+    exit(1)
+}

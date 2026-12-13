@@ -1,0 +1,276 @@
+import AppKit
+import CodeLabCore
+import SwiftUI
+
+enum SidebarItem: Hashable {
+    case environment
+    case project(UUID)
+}
+
+/// Estado do app. Toda operação passa por `perform`, que mostra progresso, erros e avisos.
+@MainActor
+@Observable
+final class AppModel {
+    let service: ProjectService
+
+    var projects: [Project] = []
+    var settings: CodeLabSettings
+    var selection: SidebarItem? = .environment
+
+    var dockerRunning = false
+    var services: [ServiceStatus] = []
+    var mkcertInstalled = false
+    var certificateAuthorityTrusted = false
+    var dnsConfigured = false
+
+    var activity: String?
+    var errorMessage: String?
+    var warnings: [String] = []
+
+    var showingNewProject = false
+    var adoptRequest: FolderRequest?
+
+    init() {
+        var initialError: String?
+        var loaded = try? ProjectService()
+        if loaded == nil {
+            // Registro corrompido: abre vazio numa pasta temporária e avisa, sem apagar nada.
+            initialError = "Não foi possível ler os projetos salvos em \(CodeLabPaths.standard.projectsFile.path)."
+            let fallback = CodeLabPaths(supportDirectory: FileManager.default.temporaryDirectory.appendingPathComponent("CodeLab-\(UUID().uuidString)"))
+            loaded = try? ProjectService(paths: fallback)
+        }
+        guard let service = loaded else { fatalError("CodeLab não conseguiu iniciar.") }
+        self.service = service
+        settings = service.settings
+        projects = service.projects
+        errorMessage = initialError
+    }
+
+    /// Ambiente Docker que vai dentro do app (Contents/Resources/environment) ou, no `swift run`, a pasta do repositório.
+    static var environmentTemplate: URL {
+        if let bundled = Bundle.main.resourceURL?.appendingPathComponent("environment", isDirectory: true),
+           FileManager.default.fileExists(atPath: bundled.appendingPathComponent("compose.yaml").path) {
+            return bundled
+        }
+        return URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("environment", isDirectory: true)
+    }
+
+    var isEnvironmentRunning: Bool {
+        services.first { $0.service == "httpd" }?.isRunning ?? false
+    }
+
+    func project(id: UUID) -> Project? { projects.first { $0.id == id } }
+
+    func hasCertificate(_ project: Project) -> Bool {
+        service.certificates.hasCertificate(named: project.name)
+    }
+
+    func url(for project: Project) -> URL {
+        project.url(secure: hasCertificate(project))
+    }
+
+    // MARK: - Ciclo de vida
+
+    func bootstrap() async {
+        do {
+            try service.installEnvironment(from: Self.environmentTemplate)
+        } catch {
+            errorMessage = "Não foi possível preparar o ambiente: \(error.localizedDescription)"
+        }
+        await refresh()
+    }
+
+    func refresh() async {
+        dockerRunning = await service.docker.isDockerRunning()
+        services = dockerRunning ? ((try? await service.docker.status()) ?? []) : []
+        mkcertInstalled = service.certificates.isAvailable
+        dnsConfigured = service.system.isResolverConfigured(port: settings.dnsPort)
+        if mkcertInstalled, let caRoot = try? await service.certificates.caRoot() {
+            certificateAuthorityTrusted = await service.system.isCertificateAuthorityTrusted(caRoot: caRoot)
+        } else {
+            certificateAuthorityTrusted = false
+        }
+        projects = service.projects
+    }
+
+    /// Roda uma operação mostrando o que está acontecendo, e depois atualiza tudo.
+    func perform(_ label: String, _ operation: () async throws -> ApplyReport?) async {
+        activity = label
+        errorMessage = nil
+        defer { activity = nil }
+        do {
+            if let report = try await operation() { warnings = report.warnings }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+        projects = service.projects
+        await refresh()
+    }
+
+    // MARK: - Ambiente
+
+    func startEnvironment() async {
+        await perform("Iniciando o ambiente… (na primeira vez as imagens são construídas e isso leva alguns minutos)") {
+            try service.installEnvironment(from: Self.environmentTemplate)
+            try await service.docker.start()
+            return try await service.syncAll()
+        }
+    }
+
+    func stopEnvironment() async {
+        await perform("Parando o ambiente…") {
+            try await service.docker.stop()
+            return nil
+        }
+    }
+
+    func restartEnvironment() async {
+        await perform("Reiniciando o ambiente…") {
+            try await service.docker.restart()
+            return nil
+        }
+    }
+
+    func configureDNS() async {
+        await perform("Configurando os domínios .lab…") {
+            try await service.system.configureResolver(port: settings.dnsPort)
+            return nil
+        }
+    }
+
+    /// Cria a autoridade certificadora local (como usuário) e pede a senha para confiar nela.
+    func trustCertificates() async {
+        await perform("Configurando o HTTPS local…") {
+            let caRoot = try await service.certificates.caRoot()
+            if !FileManager.default.fileExists(atPath: caRoot.appendingPathComponent("rootCA.pem").path) {
+                try await service.certificates.issueServicesCertificate()
+            }
+            try await service.system.trustCertificateAuthority(caRoot: caRoot)
+            return try await service.syncAll()
+        }
+    }
+
+    // MARK: - Projetos
+
+    func createProject(_ request: NewProjectRequest) async -> Bool {
+        var created: Project?
+        await perform("Criando \(request.name)…") {
+            let (project, report) = try await service.create(request)
+            created = project
+            return report
+        }
+        if let created { selection = .project(created.id) }
+        return created != nil
+    }
+
+    func beginAdopt() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.directoryURL = URL(fileURLWithPath: settings.projectsRoot)
+        panel.prompt = "Adotar"
+        panel.message = "Escolha a pasta de um projeto que já existe."
+        if panel.runModal() == .OK, let url = panel.url { adoptRequest = FolderRequest(folder: url) }
+    }
+
+    func adopt(folder: URL, name: String, phpVersion: PHPVersion, documentRoot: String, createDatabase: Bool) async -> Bool {
+        var adopted: Project?
+        await perform("Adotando \(name)…") {
+            let (project, report) = try await service.adopt(folder: folder, name: name, phpVersion: phpVersion, documentRoot: documentRoot, createDatabase: createDatabase)
+            adopted = project
+            return report
+        }
+        if let adopted { selection = .project(adopted.id) }
+        return adopted != nil
+    }
+
+    func update(_ project: Project) async {
+        await perform("Aplicando mudanças em \(project.name)…") {
+            try await service.update(project)
+        }
+    }
+
+    func remove(_ project: Project) async {
+        await perform("Removendo \(project.name) do CodeLab…") {
+            let report = try await service.remove(project)
+            selection = .environment
+            return report
+        }
+    }
+
+    func createDatabase(for project: Project) async {
+        var updated = project
+        if updated.database == nil { updated.database = ProjectName.databaseName(for: project.name) }
+        await perform("Criando o banco…") {
+            if updated != project { return try await service.update(updated) }
+            try await service.createDatabase(for: updated)
+            return nil
+        }
+    }
+
+    func saveSettings(_ newValue: CodeLabSettings) {
+        do {
+            try service.updateSettings(newValue)
+            settings = newValue
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    // MARK: - Abrir coisas no Mac
+
+    func openInBrowser(_ project: Project) {
+        NSWorkspace.shared.open(url(for: project))
+    }
+
+    func openURL(_ string: String) {
+        if let url = URL(string: string) { NSWorkspace.shared.open(url) }
+    }
+
+    func openInFinder(_ url: URL) {
+        NSWorkspace.shared.open(url)
+    }
+
+    func revealInFinder(_ url: URL) {
+        NSWorkspace.shared.activateFileViewerSelecting([url])
+    }
+
+    func openInEditor(_ url: URL) {
+        open(url, withBundleID: settings.editorBundleID, appName: Editor.name(for: settings.editorBundleID))
+    }
+
+    func openInTerminal(_ url: URL) {
+        open(url, withBundleID: "com.apple.Terminal", appName: "Terminal")
+    }
+
+    private func open(_ url: URL, withBundleID bundleID: String, appName: String) {
+        guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else {
+            errorMessage = "\(appName) não está instalado. Escolha outro editor nos Ajustes."
+            return
+        }
+        NSWorkspace.shared.open([url], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
+    }
+}
+
+enum Editor {
+    static let known: [(bundleID: String, name: String)] = [
+        ("com.microsoft.VSCode", "Visual Studio Code"),
+        ("com.todesktop.230313mzl4w4u92", "Cursor"),
+        ("dev.zed.Zed", "Zed"),
+        ("com.jetbrains.PhpStorm", "PhpStorm"),
+        ("com.panic.Nova", "Nova"),
+        ("com.sublimetext.4", "Sublime Text"),
+        ("com.apple.TextEdit", "TextEdit"),
+    ]
+
+    static var installed: [(bundleID: String, name: String)] {
+        known.filter { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0.bundleID) != nil }
+    }
+
+    static func name(for bundleID: String) -> String {
+        known.first { $0.bundleID == bundleID }?.name ?? bundleID
+    }
+}

@@ -1,0 +1,116 @@
+import Foundation
+
+public enum PHPVersion: String, Codable, CaseIterable, Identifiable, Sendable {
+    case php81 = "8.1"
+    case php82 = "8.2"
+    case php83 = "8.3"
+    case php84 = "8.4"
+
+    public static let `default`: PHPVersion = .php83
+
+    public var id: String { rawValue }
+    /// Nome do serviço no compose.yaml.
+    public var serviceName: String { "php" + rawValue.replacingOccurrences(of: ".", with: "") }
+    public var label: String { "PHP \(rawValue)" }
+}
+
+/// Onde fica a pasta pública do site dentro do projeto.
+public enum DocumentRootLayout: String, Codable, CaseIterable, Identifiable, Sendable {
+    case publicFolder = "public"
+    case projectRoot = ""
+
+    public var id: String { rawValue }
+    public var label: String {
+        switch self {
+        case .publicFolder: return "Pasta public/ (Laravel, Symfony…)"
+        case .projectRoot: return "Raiz do projeto (WordPress, PHP simples…)"
+        }
+    }
+}
+
+public struct Project: Codable, Identifiable, Hashable, Sendable {
+    public var id: UUID
+    /// Nome curto, usado no domínio: <nome>.lab
+    public var name: String
+    /// Caminho absoluto da pasta do projeto.
+    public var path: String
+    /// Subpasta servida pelo Apache, relativa a `path`. Vazio = a própria pasta.
+    public var documentRoot: String
+    public var phpVersion: PHPVersion
+    /// Nome do banco no MariaDB, quando o projeto tem um.
+    public var database: String?
+    public var createdAt: Date
+
+    public init(
+        id: UUID = UUID(),
+        name: String,
+        path: String,
+        documentRoot: String,
+        phpVersion: PHPVersion = .default,
+        database: String? = nil,
+        createdAt: Date = Date()
+    ) {
+        self.id = id
+        self.name = name
+        self.path = path
+        self.documentRoot = documentRoot
+        self.phpVersion = phpVersion
+        self.database = database
+        self.createdAt = createdAt
+    }
+
+    public var domain: String { "\(name).lab" }
+    public var aliases: [String] { ["www.\(name).lab", "*.\(name).lab"] }
+    public var folderURL: URL { URL(fileURLWithPath: path, isDirectory: true) }
+
+    public var documentRootPath: String {
+        documentRoot.isEmpty ? path : (path as NSString).appendingPathComponent(documentRoot)
+    }
+
+    public func url(secure: Bool) -> URL {
+        URL(string: "\(secure ? "https" : "http")://\(domain)")!
+    }
+}
+
+public enum ProjectName {
+    public static let reserved: Set<String> = ["www", "phpmyadmin", "mail", "codelab", "localhost"]
+
+    /// Confere se o nome serve como domínio: letras minúsculas, números e hífens.
+    public static func validate(_ name: String) throws {
+        guard !name.isEmpty else {
+            throw CodeLabError.invalidProjectName("Dê um nome ao projeto.")
+        }
+        guard name.count <= 40 else {
+            throw CodeLabError.invalidProjectName("Use até 40 caracteres no nome.")
+        }
+        guard name.range(of: #"^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"#, options: .regularExpression) != nil else {
+            throw CodeLabError.invalidProjectName("Use só letras minúsculas, números e hífens, sem hífen no começo ou no fim.")
+        }
+        guard !reserved.contains(name) else {
+            throw CodeLabError.invalidProjectName("\(name) é reservado pelo CodeLab. Escolha outro nome.")
+        }
+    }
+
+    /// Transforma um nome livre ("Loja da Ana") num nome válido ("loja-da-ana").
+    public static func suggestion(from raw: String) -> String {
+        let folded = raw.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "pt_BR")).lowercased()
+        var result = ""
+        var lastWasHyphen = false
+        for scalar in folded.unicodeScalars {
+            if ("a"..."z").contains(Character(scalar)) || ("0"..."9").contains(Character(scalar)) {
+                result.unicodeScalars.append(scalar)
+                lastWasHyphen = false
+            } else if !lastWasHyphen && !result.isEmpty {
+                result.append("-")
+                lastWasHyphen = true
+            }
+        }
+        while result.hasSuffix("-") { result.removeLast() }
+        return String(result.prefix(40)).trimmingCharacters(in: CharacterSet(charactersIn: "-"))
+    }
+
+    /// Nome do banco: loja-da-ana -> loja_da_ana_db (mesma convenção da v1).
+    public static func databaseName(for name: String) -> String {
+        name.replacingOccurrences(of: "-", with: "_") + "_db"
+    }
+}
