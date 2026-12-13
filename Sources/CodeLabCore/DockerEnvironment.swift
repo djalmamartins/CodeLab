@@ -19,7 +19,11 @@ public struct DockerEnvironment: Sendable {
         self.directory = directory
     }
 
-    public static let services = ["httpd", "php81", "php82", "php83", "php84", "db", "phpmyadmin", "mailpit", "dns"]
+    /// Serviços fixos do ambiente. Os containers dos projetos vêm de generated/projects.compose.yaml.
+    public static let services = ["httpd", "db", "phpmyadmin", "mailpit", "dns"]
+    public static let imageServices = ["php81", "php82", "php83", "php84"]
+
+    public var projectsComposeFile: URL { directory.appendingPathComponent("generated/projects.compose.yaml") }
 
     public var dockerPath: String? { ProcessRunner.locate("docker") }
 
@@ -33,7 +37,9 @@ public struct DockerEnvironment: Sendable {
         guard let docker = dockerPath else { throw CodeLabError.toolMissing("Docker") }
         return try await runner.run(
             docker,
-            ["compose", "--project-directory", directory.path, "-f", directory.appendingPathComponent("compose.yaml").path] + arguments,
+            ["compose", "--project-directory", directory.path,
+             "-f", directory.appendingPathComponent("compose.yaml").path,
+             "-f", projectsComposeFile.path] + arguments,
             cwd: directory,
             input: input
         )
@@ -49,7 +55,60 @@ public struct DockerEnvironment: Sendable {
     /// Sobe tudo. Na primeira vez constrói as imagens, o que leva alguns minutos.
     public func start() async throws {
         guard await isDockerRunning() else { throw CodeLabError.dockerUnavailable }
-        try await checked(["up", "-d", "--build", "--remove-orphans"])
+        try await checked(["--profile", "images", "build"] + Self.imageServices)
+        try await checked(["build"])
+        try await checked(["up", "-d", "--remove-orphans"])
+        // Containers php81…php84 de versões anteriores: as imagens ficam, os containers saem.
+        try? await compose(["--profile", "images", "rm", "--stop", "--force"] + Self.imageServices)
+    }
+
+    /// Cria ou recria o container de um projeto (por exemplo, depois de trocar a versão do PHP).
+    public func startProjectContainer(_ name: String, phpVersion: PHPVersion) async throws {
+        try await ensureImage(for: phpVersion)
+        try await checked(["up", "-d", "--no-deps", name])
+    }
+
+    /// Constrói a imagem codelab-php:<versão> se ela ainda não existir.
+    public func ensureImage(for version: PHPVersion) async throws {
+        guard let docker = dockerPath else { throw CodeLabError.toolMissing("Docker") }
+        let inspect = try await runner.run(docker, ["image", "inspect", "codelab-php:\(version.rawValue)", "--format", "{{.Id}}"])
+        if !inspect.succeeded {
+            try await checked(["--profile", "images", "build", version.serviceName])
+        }
+    }
+
+    public func removeProjectContainer(_ name: String) async throws {
+        try await checked(["rm", "--stop", "--force", name])
+    }
+
+    // MARK: - Todos os ambientes do Docker no Mac
+
+    public func allComposeProjects() async throws -> [ComposeProject] {
+        guard let docker = dockerPath else { throw CodeLabError.toolMissing("Docker") }
+        let result = try await runner.run(docker, ["ps", "--all", "--no-trunc", "--format", "{{json .}}"])
+        guard result.succeeded else { throw CodeLabError.commandFailed(result.combinedOutput) }
+        return ComposeProject.parse(result.stdout)
+    }
+
+    /// Liga ou desliga um ambiente compose qualquer sem apagar nada (start/stop, nunca down).
+    public func setComposeProject(_ name: String, running: Bool) async throws {
+        guard let docker = dockerPath else { throw CodeLabError.toolMissing("Docker") }
+        let result = try await runner.run(docker, ["compose", "-p", name, running ? "start" : "stop"])
+        guard result.succeeded else { throw CodeLabError.commandFailed(result.combinedOutput) }
+    }
+
+    /// Projeto compose dono de um container com este nome, se existir algum.
+    public func containerOwner(named name: String) async -> String? {
+        guard let docker = dockerPath,
+              let result = try? await runner.run(docker, ["ps", "--all", "--filter", "name=^/?\(name)$", "--format", "{{.Names}}|{{.Label \"com.docker.compose.project\"}}"]),
+              result.succeeded else { return nil }
+        for line in result.stdout.split(separator: "\n") {
+            let parts = line.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
+            guard parts.first == name else { continue }
+            let owner = parts.count > 1 ? parts[1] : ""
+            return owner.isEmpty ? "(container avulso)" : owner
+        }
+        return nil
     }
 
     public func stop() async throws {

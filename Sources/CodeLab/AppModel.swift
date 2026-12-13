@@ -19,6 +19,8 @@ final class AppModel {
 
     var dockerRunning = false
     var services: [ServiceStatus] = []
+    /// Todos os ambientes docker compose do Mac (CodeLab e outros, como o lab antigo).
+    var composeProjects: [ComposeProject] = []
     var mkcertInstalled = false
     var certificateAuthorityTrusted = false
     var dnsConfigured = false
@@ -68,7 +70,7 @@ final class AppModel {
     }
 
     func url(for project: Project) -> URL {
-        project.url(secure: hasCertificate(project))
+        service.url(for: project)
     }
 
     // MARK: - Ciclo de vida
@@ -85,6 +87,7 @@ final class AppModel {
     func refresh() async {
         dockerRunning = await service.docker.isDockerRunning()
         services = dockerRunning ? ((try? await service.docker.status()) ?? []) : []
+        composeProjects = dockerRunning ? ((try? await service.docker.allComposeProjects()) ?? []) : []
         mkcertInstalled = service.certificates.isAvailable
         dnsConfigured = service.system.isResolverConfigured(port: settings.dnsPort)
         if mkcertInstalled, let caRoot = try? await service.certificates.caRoot() {
@@ -114,8 +117,7 @@ final class AppModel {
     func startEnvironment() async {
         await perform("Iniciando o ambiente… (na primeira vez as imagens são construídas e isso leva alguns minutos)") {
             try service.installEnvironment(from: Self.environmentTemplate)
-            try await service.docker.start()
-            return try await service.syncAll()
+            return try await service.startEnvironment()
         }
     }
 
@@ -150,6 +152,19 @@ final class AppModel {
             try await service.system.trustCertificateAuthority(caRoot: caRoot)
             return try await service.syncAll()
         }
+    }
+
+    /// Liga ou desliga outro ambiente do Docker (start/stop: nada é apagado).
+    func setComposeProject(_ name: String, running: Bool) async {
+        await perform(running ? "Ligando \(name)…" : "Parando \(name)…") {
+            try await service.docker.setComposeProject(name, running: running)
+            return nil
+        }
+    }
+
+    /// Container do projeto (tem o mesmo nome do projeto).
+    func container(for project: Project) -> ContainerInfo? {
+        composeProjects.first { $0.name == "codelab" }?.containers.first { $0.name == project.name }
     }
 
     // MARK: - Projetos
@@ -240,6 +255,24 @@ final class AppModel {
 
     func openInEditor(_ url: URL) {
         open(url, withBundleID: settings.editorBundleID, appName: Editor.name(for: settings.editorBundleID))
+    }
+
+    /// Abre o Terminal já dentro do container do projeto (composer, php artisan…).
+    func openProjectShell(_ project: Project) {
+        guard let docker = service.docker.dockerPath else {
+            errorMessage = CodeLabError.toolMissing("Docker").localizedDescription
+            return
+        }
+        guard container(for: project)?.isRunning == true else {
+            errorMessage = "O container \(project.name) não está rodando. Inicie o ambiente primeiro."
+            return
+        }
+        do {
+            let file = try ProjectShell.writeCommandFile(for: project, dockerPath: docker)
+            open(file, withBundleID: "com.apple.Terminal", appName: "Terminal")
+        } catch {
+            errorMessage = error.localizedDescription
+        }
     }
 
     func openInTerminal(_ url: URL) {

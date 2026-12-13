@@ -18,6 +18,7 @@ struct EnvironmentView: View {
                 }
                 setupChecklist
                 shortcuts
+                if model.dockerRunning { DockerEnvironmentsSection() }
             }
             .padding(28)
             .frame(maxWidth: 980, alignment: .leading)
@@ -154,7 +155,7 @@ struct EnvironmentView: View {
     }
 
     private func serviceURL(_ host: String) -> String {
-        "\(model.certificateAuthorityTrusted ? "https" : "http")://\(host)"
+        Project.address(host: host, secure: model.certificateAuthorityTrusted, httpPort: model.settings.httpPort, httpsPort: model.settings.httpsPort)
     }
 }
 
@@ -227,5 +228,78 @@ private struct SetupRow<Action: View>: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
+    }
+}
+
+/// Todos os ambientes docker compose do Mac, com botão para ligar e desligar (sem apagar nada).
+private struct DockerEnvironmentsSection: View {
+    @Environment(AppModel.self) private var model
+    @State private var pendingStop: ComposeProject?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Ambientes no Docker").font(.title3.weight(.semibold))
+            Text("Tudo o que roda no Docker deste Mac. Parar não apaga containers nem dados.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+            VStack(spacing: 0) {
+                ForEach(Array(model.composeProjects.enumerated()), id: \.element.id) { index, env in
+                    if index > 0 { Divider().padding(.leading, 52) }
+                    row(env)
+                }
+            }
+            .background(.background.secondary, in: .rect(cornerRadius: 20))
+        }
+        .confirmationDialog("Parar \(pendingStop?.name ?? "")?", isPresented: Binding(get: { pendingStop != nil }, set: { if !$0 { pendingStop = nil } })) {
+            Button("Parar", role: .destructive) {
+                if let env = pendingStop { Task { await model.setComposeProject(env.name, running: false) } }
+            }
+        } message: {
+            Text("Os sites desse ambiente saem do ar até você ligar de novo. Nenhum dado é apagado.")
+        }
+    }
+
+    private func row(_ env: ComposeProject) -> some View {
+        DisclosureGroup {
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(env.containers) { container in
+                    HStack(spacing: 8) {
+                        Circle().fill(container.isRunning ? Color.green : Color.secondary).frame(width: 7, height: 7)
+                        Text(container.name).font(.callout.monospaced())
+                        Text(container.status).font(.caption).foregroundStyle(.secondary)
+                        Spacer()
+                        Text(container.ports).font(.caption).foregroundStyle(.tertiary).lineLimit(1).truncationMode(.middle)
+                    }
+                }
+            }
+            .padding(.top, 6)
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: env.name == "codelab" ? "sparkles" : "shippingbox")
+                    .font(.title3)
+                    .foregroundStyle(env.isRunning ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                    .frame(width: 24)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(env.name).font(.headline)
+                    Text("\(env.runningCount) de \(env.containers.count) rodando" + (env.workingDirectory.map { " · \($0)" } ?? ""))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                Spacer()
+                if env.name != "(avulsos)" && env.name != "codelab" {
+                    if env.isRunning {
+                        Button("Parar") { pendingStop = env }
+                    } else {
+                        Button("Ligar") { Task { await model.setComposeProject(env.name, running: true) } }
+                    }
+                }
+            }
+        }
+        .buttonStyle(.glass)
+        .disabled(model.activity != nil)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
     }
 }

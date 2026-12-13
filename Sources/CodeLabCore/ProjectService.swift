@@ -51,6 +51,27 @@ public final class ProjectService: @unchecked Sendable {
 
     public func installEnvironment(from template: URL) throws {
         try EnvironmentInstaller(template: template, paths: paths).install(settings: settings)
+        try writeProjectsCompose()
+    }
+
+    /// Sobe o ambiente inteiro, com um container por projeto, e reaplica as configurações.
+    public func startEnvironment() async throws -> ApplyReport {
+        try writeProjectsCompose()
+        try await docker.start()
+        return try await syncAll()
+    }
+
+    public func writeProjectsCompose() throws {
+        try FileManager.default.createDirectory(at: paths.sitesDirectory.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try ProjectContainers.composeFile(for: projects)
+            .write(to: docker.projectsComposeFile, atomically: true, encoding: .utf8)
+    }
+
+    /// O container do projeto tem o nome do projeto, então não pode colidir com outro container do Docker.
+    private func checkContainerName(_ name: String) async throws {
+        if let owner = await docker.containerOwner(named: name), owner != "codelab" {
+            throw CodeLabError.containerNameTaken(name: name, owner: owner)
+        }
     }
 
     public func updateSettings(_ newValue: CodeLabSettings) throws {
@@ -68,6 +89,7 @@ public final class ProjectService: @unchecked Sendable {
         guard !projects.contains(where: { $0.name == request.name }) else {
             throw CodeLabError.projectAlreadyExists(request.name)
         }
+        try await checkContainerName(request.name)
         let folder = request.folder.standardizedFileURL
         try checkInsideProjectsRoot(folder)
 
@@ -108,6 +130,7 @@ public final class ProjectService: @unchecked Sendable {
         guard !projects.contains(where: { $0.name == projectName }) else {
             throw CodeLabError.projectAlreadyExists(projectName)
         }
+        try await checkContainerName(projectName)
         let project = Project(
             name: projectName,
             path: folder.path,
@@ -148,8 +171,14 @@ public final class ProjectService: @unchecked Sendable {
         certificates.removeCertificate(named: project.name)
         if await docker.isApacheRunning() {
             do { try await docker.reloadApache() } catch { report.warnings.append(error.localizedDescription) }
+            try? await docker.removeProjectContainer(project.name)
         }
+        try writeProjectsCompose()
         return report
+    }
+
+    public func url(for project: Project) -> URL {
+        project.url(secure: certificates.hasCertificate(named: project.name), httpPort: settings.httpPort, httpsPort: settings.httpsPort)
     }
 
     /// Gera certificado, escreve o vhost, recarrega o Apache e cria o banco.
@@ -175,12 +204,14 @@ public final class ProjectService: @unchecked Sendable {
         let file = siteFile(for: project)
         let previous = try? Data(contentsOf: file)
         try FileManager.default.createDirectory(at: paths.sitesDirectory, withIntermediateDirectories: true)
-        try VirtualHostBuilder.configuration(for: project, hasCertificate: hasCertificate)
+        try VirtualHostBuilder.configuration(for: project, hasCertificate: hasCertificate, httpsPort: settings.httpsPort)
             .write(to: file, atomically: true, encoding: .utf8)
         try await writeServicesConfiguration()
 
+        try writeProjectsCompose()
         if await docker.isApacheRunning() {
             do {
+                try await docker.startProjectContainer(project.name, phpVersion: project.phpVersion)
                 try await docker.reloadApache()
             } catch {
                 // Volta ao estado anterior para não deixar o Apache com configuração quebrada.

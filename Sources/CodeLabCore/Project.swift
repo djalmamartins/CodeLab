@@ -67,13 +67,20 @@ public struct Project: Codable, Identifiable, Hashable, Sendable {
         documentRoot.isEmpty ? path : (path as NSString).appendingPathComponent(documentRoot)
     }
 
-    public func url(secure: Bool) -> URL {
-        URL(string: "\(secure ? "https" : "http")://\(domain)")!
+    /// Endereço do site. A porta só aparece quando não é a padrão (80/443).
+    public func url(secure: Bool, httpPort: Int = 80, httpsPort: Int = 443) -> URL {
+        URL(string: Self.address(host: domain, secure: secure, httpPort: httpPort, httpsPort: httpsPort))!
+    }
+
+    public static func address(host: String, secure: Bool, httpPort: Int = 80, httpsPort: Int = 443) -> String {
+        let port = secure ? httpsPort : httpPort
+        let isDefault = secure ? port == 443 : port == 80
+        return "\(secure ? "https" : "http")://\(host)\(isDefault ? "" : ":\(port)")"
     }
 }
 
 public enum ProjectName {
-    public static let reserved: Set<String> = ["www", "phpmyadmin", "mail", "codelab", "localhost"]
+    public static let reserved: Set<String> = ["www", "phpmyadmin", "mail", "codelab", "localhost", "httpd", "db", "dns", "mailpit", "php81", "php82", "php83", "php84"]
 
     /// Confere se o nome serve como domínio: letras minúsculas, números e hífens.
     public static func validate(_ name: String) throws {

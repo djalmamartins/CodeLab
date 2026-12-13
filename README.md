@@ -10,14 +10,18 @@ A versão 1 (app sobre o XAMPP) está preservada na branch [`v1`](../../tree/v1)
 
 | Serviço | Para quê | Endereço |
 |---|---|---|
-| Apache 2.4 | Serve todos os projetos | `https://<nome>.lab`, `www.<nome>.lab`, `*.<nome>.lab` |
-| PHP 8.1, 8.2, 8.3, 8.4 (FPM) | Versão escolhida por projeto | — |
-| MariaDB 11.4 | Bancos dos projetos | `db:3306` no PHP, `127.0.0.1:3306` no Mac (root / root) |
-| phpMyAdmin | Administrar os bancos | `https://phpmyadmin.lab` |
-| Mailpit | Todo e-mail enviado pelo PHP fica preso aqui | `https://mail.lab` |
+| Apache 2.4 | Serve todos os projetos | `https://<nome>.lab:8743`, `www.<nome>.lab`, `*.<nome>.lab` |
+| PHP-FPM 8.1, 8.2, 8.3 ou 8.4 | Um container por projeto, com o nome do projeto | container `<nome>` |
+| MariaDB 11.4 | Bancos dos projetos | `db:3306` no PHP, `127.0.0.1:3317` no Mac (root / root) |
+| phpMyAdmin | Administrar os bancos | `https://phpmyadmin.lab:8743` |
+| Mailpit | Todo e-mail enviado pelo PHP fica preso aqui | `https://mail.lab:8743` |
 | DNS local | Responde `*.lab` com 127.0.0.1 e recusa todo o resto | `127.0.0.1:1053` |
 
-Tudo escuta só em `127.0.0.1`: nada fica acessível pela rede.
+Tudo escuta só em `127.0.0.1`: nada fica acessível pela rede. As portas padrão (HTTP 8780, HTTPS 8743,
+MariaDB 3317, DNS 1053) foram escolhidas para não brigar com outros ambientes Docker; dá para mudar em **Ajustes**.
+
+Cada projeto ganha o próprio container de PHP com o nome do projeto (o mesmo da pasta), então no
+Docker Desktop você vê `agenda-escolar`, `loja`, etc. Apache, banco, DNS e Mailpit são compartilhados.
 
 ## Requisitos
 
@@ -46,7 +50,12 @@ Para desenvolver: `swift run CodeLab`.
    projeto que já existe (por exemplo, do `htdocs` do XAMPP). Adotar não altera nenhum arquivo.
 
 Na tela de cada projeto há botões para abrir no navegador, no Finder, no editor (VS Code por padrão,
-muda nos Ajustes) e no Terminal, além da lista de arquivos e do log de erros do Apache.
+muda nos Ajustes) e o **Terminal do projeto**, que abre um shell dentro do container do projeto com a
+versão certa do PHP, composer e git (faz o papel de um SSH local). Também há a lista de arquivos e o
+log de erros do Apache.
+
+A tela **Ambiente** mostra todos os ambientes Docker do Mac (inclusive os que não são do CodeLab),
+com botões para ligar e parar. Parar usa `docker compose stop`: nada é apagado.
 
 ## Onde ficam as coisas
 
@@ -65,6 +74,8 @@ swift run codelab-cli up               # liga
 swift run codelab-cli create loja --in ~/Sites --php 8.3
 swift run codelab-cli adopt ~/Sites/site-antigo --php 8.1
 swift run codelab-cli list
+swift run codelab-cli shell loja      # shell dentro do container do projeto
+swift run codelab-cli envs            # todos os ambientes Docker do Mac
 swift run codelab-cli status
 swift run codelab-cli down
 ```

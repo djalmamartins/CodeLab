@@ -15,6 +15,8 @@ Uso: codelab-cli <comando>
                                      Registra uma pasta que já existe
   list                               Lista os projetos
   remove <nome>                      Tira o projeto do CodeLab (não apaga arquivos nem banco)
+  shell <nome>                       Abre um shell dentro do container do projeto
+  envs                               Lista todos os ambientes Docker do Mac
   sync                               Regenera a configuração de todos os projetos
   dns                                Configura /etc/resolver/lab (pede senha de administrador)
 
@@ -56,8 +58,7 @@ do {
     case "up":
         print("Subindo o ambiente (a primeira vez constrói as imagens e demora alguns minutos)…")
         try service.installEnvironment(from: template)
-        try await service.docker.start()
-        printReport(try await service.syncAll())
+        printReport(try await service.startEnvironment())
         print("Ambiente rodando.")
 
     case "down":
@@ -83,7 +84,7 @@ do {
         let (project, report) = try await service.create(request)
         printReport(report)
         print("Criado: \(project.path)")
-        print("Endereço: \(project.url(secure: service.certificates.hasCertificate(named: project.name)))")
+        print("Endereço: \(service.url(for: project))")
 
     case "adopt":
         guard args.count > 1 else { print(usage); exit(1) }
@@ -108,6 +109,24 @@ do {
         }
         printReport(try await service.remove(project))
         print("Removido do CodeLab. Os arquivos continuam em \(project.path)")
+
+    case "shell":
+        guard args.count > 1, let project = service.projects.first(where: { $0.name == args[1] }),
+              let docker = service.docker.dockerPath else {
+            print("Projeto não encontrado.")
+            exit(1)
+        }
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: docker)
+        process.arguments = ProjectShell.dockerArguments(for: project)
+        try process.run()
+        process.waitUntilExit()
+        exit(process.terminationStatus)
+
+    case "envs":
+        for env in try await service.docker.allComposeProjects() {
+            print("\(env.name.padding(toLength: 24, withPad: " ", startingAt: 0)) \(env.runningCount)/\(env.containers.count) rodando  \(env.workingDirectory ?? "")")
+        }
 
     case "sync":
         printReport(try await service.syncAll())

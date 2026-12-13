@@ -32,7 +32,7 @@ final class VirtualHostTests: XCTestCase {
         XCTAssertTrue(conf.contains("ServerName loja.lab"))
         XCTAssertTrue(conf.contains("ServerAlias www.loja.lab *.loja.lab"))
         XCTAssertTrue(conf.contains("DocumentRoot \"/Users/dj/Sites/loja/public\""))
-        XCTAssertTrue(conf.contains("proxy:fcgi://php81:9000"))
+        XCTAssertTrue(conf.contains("proxy:fcgi://loja:9000"))
         XCTAssertTrue(conf.contains("<FilesMatch \"\\.php$\">"))
         XCTAssertFalse(conf.contains("443"))
     }
@@ -40,7 +40,11 @@ final class VirtualHostTests: XCTestCase {
     func testHTTPSRedirects() throws {
         let conf = try VirtualHostBuilder.configuration(for: project, hasCertificate: true)
         XCTAssertTrue(conf.contains("<VirtualHost *:443>"))
-        XCTAssertTrue(conf.contains("RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=302,L]"))
+        XCTAssertTrue(conf.contains("RewriteRule ^ https://%1%{REQUEST_URI} [R=302,L]"))
+        let withPort = try VirtualHostBuilder.configuration(for: project, hasCertificate: true, httpsPort: 8743)
+        XCTAssertTrue(withPort.contains("RewriteRule ^ https://%1:8743%{REQUEST_URI} [R=302,L]"))
+        XCTAssertEqual(project.url(secure: true, httpsPort: 8743).absoluteString, "https://loja.lab:8743")
+        XCTAssertEqual(project.url(secure: false).absoluteString, "http://loja.lab")
         XCTAssertTrue(conf.contains("/usr/local/apache2/conf/certs/loja.pem"))
     }
 
@@ -168,5 +172,46 @@ final class ProjectServiceTests: XCTestCase {
         try "h".write(to: dir.appendingPathComponent(".env"), atomically: true, encoding: .utf8)
         XCTAssertEqual(try FileBrowser.list(dir).map(\.name), ["zeta", "alpha.php"])
         XCTAssertEqual(try FileBrowser.list(dir, showHidden: true).map(\.name), ["zeta", ".env", "alpha.php"])
+    }
+}
+
+final class ProjectContainersTests: XCTestCase {
+    func testOneContainerPerProjectNamedAfterIt() {
+        let yaml = ProjectContainers.composeFile(for: [
+            Project(name: "agenda-escolar", path: "/Users/dj/Sites/agenda escolar", documentRoot: "public", phpVersion: .php84),
+            Project(name: "blog", path: "/Users/dj/Sites/blog", documentRoot: "", phpVersion: .php81),
+        ])
+        XCTAssertTrue(yaml.contains("  agenda-escolar:\n    image: codelab-php:8.4\n    container_name: agenda-escolar"))
+        XCTAssertTrue(yaml.contains("  blog:\n    image: codelab-php:8.1"))
+        XCTAssertTrue(yaml.contains("working_dir: \"/Users/dj/Sites/agenda escolar\""))
+        XCTAssertEqual(ProjectContainers.composeFile(for: []).contains("services: {}"), true)
+    }
+
+    func testVirtualHostPointsToProjectContainer() throws {
+        let conf = try VirtualHostBuilder.configuration(for: Project(name: "blog", path: "/x/blog", documentRoot: ""), hasCertificate: false)
+        XCTAssertTrue(conf.contains("proxy:fcgi://blog:9000"))
+    }
+
+    func testReservedServiceNames() {
+        for name in ["db", "httpd", "dns", "php83"] { XCTAssertThrowsError(try ProjectName.validate(name), name) }
+    }
+
+    func testParsesAllComposeProjects() {
+        let output = """
+        {"Names":"lab-nginx","Image":"nginx","State":"running","Status":"Up 2 hours","Ports":"0.0.0.0:80->80/tcp","Labels":"com.docker.compose.project=lab-infrastructure,com.docker.compose.project.working_dir=/Users/dj/lab"}
+        {"Names":"moves","Image":"php","State":"exited","Status":"Exited (0)","Ports":"","Labels":"com.docker.compose.project=moves"}
+        {"Names":"solto","Image":"redis","State":"running","Status":"Up","Ports":"","Labels":""}
+        """
+        let envs = ComposeProject.parse(output)
+        XCTAssertEqual(envs.map(\.name), ["(avulsos)", "lab-infrastructure", "moves"])
+        XCTAssertEqual(envs[1].workingDirectory, "/Users/dj/lab")
+        XCTAssertTrue(envs[1].isRunning)
+        XCTAssertFalse(envs[2].isRunning)
+    }
+
+    func testShellScriptQuotesPaths() {
+        let project = Project(name: "blog", path: "/Users/dj/it's", documentRoot: "")
+        let script = ProjectShell.commandScript(for: project, dockerPath: "/usr/local/bin/docker")
+        XCTAssertTrue(script.contains("exec '/usr/local/bin/docker' 'exec' '-it' '-w' '/Users/dj/it'\\''s' 'blog' 'bash'"))
     }
 }

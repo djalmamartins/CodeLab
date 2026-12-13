@@ -18,9 +18,10 @@ public struct CodeLabSettings: Codable, Equatable, Sendable {
         defaultParentFolder: String = (NSHomeDirectory() as NSString).appendingPathComponent("Sites"),
         editorBundleID: String = "com.microsoft.VSCode",
         dbRootPassword: String = "root",
-        httpPort: Int = 80,
-        httpsPort: Int = 443,
-        dbPort: Int = 3306,
+        // Portas alternativas para conviver com outros ambientes (o lab antigo usa 80, 443 e 3306).
+        httpPort: Int = 8780,
+        httpsPort: Int = 8743,
+        dbPort: Int = 3317,
         dnsPort: Int = 1053
     ) {
         self.projectsRoot = projectsRoot

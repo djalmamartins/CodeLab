@@ -13,7 +13,7 @@ public enum VirtualHostBuilder {
         }
     }
 
-    public static func configuration(for project: Project, hasCertificate: Bool) throws -> String {
+    public static func configuration(for project: Project, hasCertificate: Bool, httpsPort: Int = 443) throws -> String {
         try validate(path: project.documentRootPath)
         let names = """
             ServerName \(project.domain)
@@ -37,7 +37,8 @@ public enum VirtualHostBuilder {
         <VirtualHost *:80>
         \(names)
             RewriteEngine On
-            RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=302,L]
+            RewriteCond %{HTTP_HOST} ^([^:]+)
+            RewriteRule ^ https://%1\(httpsPort == 443 ? "" : ":\(httpsPort)")%{REQUEST_URI} [R=302,L]
         </VirtualHost>
 
         <VirtualHost *:443>
@@ -62,7 +63,7 @@ public enum VirtualHostBuilder {
                 DirectoryIndex index.php index.html index.htm
             </Directory>
             <FilesMatch "\\.php$">
-                SetHandler "proxy:fcgi://\(project.phpVersion.serviceName):9000"
+                SetHandler "proxy:fcgi://\(project.name):9000"
             </FilesMatch>
             ErrorLog "\(containerLogsDirectory)/\(project.name)-error.log"
             CustomLog "\(containerLogsDirectory)/\(project.name)-access.log" combined

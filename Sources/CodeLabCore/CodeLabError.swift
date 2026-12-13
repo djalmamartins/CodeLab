@@ -11,6 +11,7 @@ public enum CodeLabError: LocalizedError, Equatable {
     case dockerUnavailable
     case apacheConfigInvalid(String)
     case commandFailed(String)
+    case containerNameTaken(name: String, owner: String)
 
     public var errorDescription: String? {
         switch self {
@@ -34,6 +35,8 @@ public enum CodeLabError: LocalizedError, Equatable {
             return "O Apache recusou a configuração gerada, então nada foi alterado.\n\(output)"
         case .commandFailed(let output):
             return output
+        case .containerNameTaken(let name, let owner):
+            return "Já existe um container chamado \(name) no Docker (ambiente \(owner)). Escolha outro nome para o projeto."
         }
     }
 }

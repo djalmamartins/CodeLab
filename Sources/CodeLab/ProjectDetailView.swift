@@ -70,6 +70,14 @@ struct ProjectDetailView: View {
                     .font(.title3)
             }
             Spacer()
+            let container = model.container(for: project)
+            Label(container?.isRunning == true ? "Container \(project.name)" : "Container parado",
+                  systemImage: container?.isRunning == true ? "shippingbox.fill" : "shippingbox")
+                .font(.callout.weight(.medium))
+                .foregroundStyle(container?.isRunning == true ? Color.primary : Color.secondary)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .glassEffect(.regular, in: .capsule)
             Label(model.hasCertificate(project) ? "HTTPS" : "Só HTTP", systemImage: model.hasCertificate(project) ? "lock.fill" : "lock.open")
                 .font(.callout.weight(.medium))
                 .padding(.horizontal, 12)
@@ -85,7 +93,8 @@ struct ProjectDetailView: View {
                     .buttonStyle(.glassProminent)
                 Button("Finder", systemImage: "folder") { model.openInFinder(project.folderURL) }
                 Button("Editor", systemImage: "chevron.left.forwardslash.chevron.right") { model.openInEditor(project.folderURL) }
-                Button("Terminal", systemImage: "terminal") { model.openInTerminal(project.folderURL) }
+                Button("Terminal do projeto", systemImage: "terminal") { model.openProjectShell(project) }
+                    .help("Abre um shell dentro do container \(project.name), com PHP \(project.phpVersion.rawValue), composer e git")
                 Spacer()
                 Menu {
                     if project.database == nil {
@@ -93,6 +102,7 @@ struct ProjectDetailView: View {
                             Task { await model.createDatabase(for: project) }
                         }
                     }
+                    Button("Terminal do Mac nesta pasta", systemImage: "apple.terminal") { model.openInTerminal(project.folderURL) }
                     Button("Gerar configuração de novo", systemImage: "arrow.triangle.2.circlepath") {
                         Task { await model.update(project) }
                     }

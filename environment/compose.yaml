@@ -2,46 +2,43 @@
 # O app CodeLab gerencia este arquivo. Todas as portas escutam só em 127.0.0.1.
 name: codelab
 
-x-php: &php
-  restart: unless-stopped
-  environment:
-    CODELAB_DB_ROOT_PASSWORD: "${CODELAB_DB_ROOT_PASSWORD:-root}"
-  volumes:
-    - "${CODELAB_PROJECTS_ROOT:?defina CODELAB_PROJECTS_ROOT no .env}:${CODELAB_PROJECTS_ROOT}"
-  depends_on:
-    - db
-    - mailpit
+# Imagens de PHP. Elas não rodam sozinhas: cada projeto ganha o próprio container
+# (com o nome da pasta) em generated/projects.compose.yaml, a partir destas imagens.
+x-php-image: &php-image
+  profiles: ["images"]
+  entrypoint: ["true"]
 
 services:
   httpd:
     build: ./httpd
     restart: unless-stopped
     ports:
-      - "127.0.0.1:${CODELAB_HTTP_PORT:-80}:80"
-      - "127.0.0.1:${CODELAB_HTTPS_PORT:-443}:443"
+      - "127.0.0.1:${CODELAB_HTTP_PORT:-8780}:80"
+      - "127.0.0.1:${CODELAB_HTTPS_PORT:-8743}:443"
     volumes:
-      - "${CODELAB_PROJECTS_ROOT}:${CODELAB_PROJECTS_ROOT}"
+      - "${CODELAB_PROJECTS_ROOT:?defina CODELAB_PROJECTS_ROOT no .env}:${CODELAB_PROJECTS_ROOT}"
       - ./generated/sites:/usr/local/apache2/conf/sites
       - ./generated/certs:/usr/local/apache2/conf/certs
       - ./generated/logs:/usr/local/apache2/logs/projects
     depends_on:
-      - php81
-      - php82
-      - php83
-      - php84
       - phpmyadmin
+      - mailpit
 
   php81:
-    <<: *php
+    <<: *php-image
+    image: codelab-php:8.1
     build: { context: ./php, args: { PHP_VERSION: "8.1" } }
   php82:
-    <<: *php
+    <<: *php-image
+    image: codelab-php:8.2
     build: { context: ./php, args: { PHP_VERSION: "8.2" } }
   php83:
-    <<: *php
+    <<: *php-image
+    image: codelab-php:8.3
     build: { context: ./php, args: { PHP_VERSION: "8.3" } }
   php84:
-    <<: *php
+    <<: *php-image
+    image: codelab-php:8.4
     build: { context: ./php, args: { PHP_VERSION: "8.4" } }
 
   db:
@@ -50,7 +47,7 @@ services:
     environment:
       MARIADB_ROOT_PASSWORD: "${CODELAB_DB_ROOT_PASSWORD:-root}"
     ports:
-      - "127.0.0.1:${CODELAB_DB_PORT:-3306}:3306"
+      - "127.0.0.1:${CODELAB_DB_PORT:-3317}:3306"
     volumes:
       - db-data:/var/lib/mysql
 
