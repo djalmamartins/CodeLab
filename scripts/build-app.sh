@@ -18,19 +18,18 @@ cp "$BIN/CodeLab" "$APP/Contents/MacOS/CodeLab"
 rsync -a --exclude '.env' --exclude 'generated/*/*' environment/ "$APP/Contents/Resources/environment/"
 for dir in sites certs logs; do mkdir -p "$APP/Contents/Resources/environment/generated/$dir"; done
 
-# Ícone da v2 a partir de assets/brand/codelab2-icon.svg (melhor esforço: sem ele o app usa o ícone genérico).
+# Ícone da v2 (assets/brand/codelab2-icon.png, gerado de codelab2-icon.svg).
 ICON_LINE=""
 TMP="$(mktemp -d)"
-if qlmanage -t -s 1024 -o "$TMP" assets/brand/codelab2-icon.svg >/dev/null 2>&1 && [ -f "$TMP/codelab2-icon.svg.png" ]; then
-  ICONSET="$TMP/AppIcon.iconset"
-  mkdir -p "$ICONSET"
-  for size in 16 32 128 256 512; do
-    sips -z $size $size "$TMP/codelab2-icon.svg.png" --out "$ICONSET/icon_${size}x${size}.png" >/dev/null
-    sips -z $((size * 2)) $((size * 2)) "$TMP/codelab2-icon.svg.png" --out "$ICONSET/icon_${size}x${size}@2x.png" >/dev/null
-  done
-  if iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns" 2>/dev/null; then
-    ICON_LINE="<key>CFBundleIconFile</key><string>AppIcon</string>"
-  fi
+SRC="assets/brand/codelab2-icon.png"
+ICONSET="$TMP/AppIcon.iconset"
+mkdir -p "$ICONSET"
+for size in 16 32 128 256 512; do
+  sips -z $size $size "$SRC" --out "$ICONSET/icon_${size}x${size}.png" >/dev/null
+  sips -z $((size * 2)) $((size * 2)) "$SRC" --out "$ICONSET/icon_${size}x${size}@2x.png" >/dev/null
+done
+if iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns" 2>/dev/null; then
+  ICON_LINE="<key>CFBundleIconFile</key><string>AppIcon</string>"
 fi
 rm -rf "$TMP"
 
