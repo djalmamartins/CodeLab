@@ -39,6 +39,7 @@ public struct DockerEnvironment: Sendable {
         )
     }
 
+    @discardableResult
     private func checked(_ arguments: [String], input: Data? = nil) async throws -> CommandResult {
         let result = try await compose(arguments, input: input)
         guard result.succeeded else { throw CodeLabError.commandFailed(result.combinedOutput) }
