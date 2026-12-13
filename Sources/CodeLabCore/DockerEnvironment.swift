@@ -59,7 +59,7 @@ public struct DockerEnvironment: Sendable {
         try await checked(["build"])
         try await checked(["up", "-d", "--remove-orphans"])
         // Containers php81…php84 de versões anteriores: as imagens ficam, os containers saem.
-        try? await compose(["--profile", "images", "rm", "--stop", "--force"] + Self.imageServices)
+        _ = try? await compose(["--profile", "images", "rm", "--stop", "--force"] + Self.imageServices)
     }
 
     /// Cria ou recria o container de um projeto (por exemplo, depois de trocar a versão do PHP).
