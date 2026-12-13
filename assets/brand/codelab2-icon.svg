@@ -1,39 +1,31 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
 <defs>
- <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
-  <stop offset="0" stop-color="#1B1F4B"/><stop offset="1" stop-color="#090C1F"/></linearGradient>
- <radialGradient id="glow" cx="0.5" cy="0.45" r="0.5">
-  <stop offset="0" stop-color="#3B6CFF" stop-opacity="0.55"/><stop offset="1" stop-color="#3B6CFF" stop-opacity="0"/></radialGradient>
- <linearGradient id="rib" gradientUnits="userSpaceOnUse" x1="120" y1="60" x2="400" y2="460">
-  <stop offset="0" stop-color="#2EE6D6"/><stop offset="0.45" stop-color="#3D7BFF"/><stop offset="1" stop-color="#9B5CFF"/></linearGradient>
- <linearGradient id="shine" gradientUnits="userSpaceOnUse" x1="0" y1="50" x2="0" y2="300">
-  <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.32"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></linearGradient>
- <linearGradient id="fold" gradientUnits="userSpaceOnUse" x1="230" y1="150" x2="420" y2="260">
-  <stop offset="0" stop-color="#2A36D8"/><stop offset="1" stop-color="#3FA9FF"/></linearGradient>
- <linearGradient id="fold2" gradientUnits="userSpaceOnUse" x1="250" y1="420" x2="420" y2="330">
-  <stop offset="0" stop-color="#3A2BD8"/><stop offset="1" stop-color="#8E5CFF"/></linearGradient>
- <linearGradient id="panel" x1="0" y1="0" x2="0" y2="1">
-  <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.30"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0.10"/></linearGradient>
- <linearGradient id="edge" x1="0" y1="0" x2="0" y2="1">
-  <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.85"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0.15"/></linearGradient>
- <linearGradient id="sqedge" x1="0" y1="0" x2="0" y2="1">
-  <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.35"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0.04"/></linearGradient>
+ <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1A1446"/><stop offset="1" stop-color="#06122A"/></linearGradient>
+ <radialGradient id="glow" cx="0.5" cy="0.62" r="0.5"><stop offset="0" stop-color="#2EE6D6" stop-opacity="0.35"/><stop offset="1" stop-color="#2EE6D6" stop-opacity="0"/></radialGradient>
+ <linearGradient id="liquid" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2EE6D6"/><stop offset="0.5" stop-color="#3D7BFF"/><stop offset="1" stop-color="#9B5CFF"/></linearGradient>
+ <linearGradient id="glass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#BFD4FF" stop-opacity="0.22"/><stop offset="1" stop-color="#BFD4FF" stop-opacity="0.10"/></linearGradient>
+ <linearGradient id="edge" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.95"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0.3"/></linearGradient>
+ <linearGradient id="shine" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.5"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></linearGradient>
+ <linearGradient id="sqedge" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.35"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0.04"/></linearGradient>
  <clipPath id="sq"><rect x="100" y="100" width="824" height="824" rx="185"/></clipPath>
+ <clipPath id="flask"><path id="fp" d="M432 250 H592 V430 L742 700 Q770 760 712 790 H312 Q254 760 282 700 L432 430 Z"/></clipPath>
 </defs>
-<g clip-path="url(#sq)">
- <rect x="100" y="100" width="824" height="824" fill="url(#bg)"/>
- <circle cx="512" cy="470" r="420" fill="url(#glow)"/>
-</g>
+<g clip-path="url(#sq)"><rect x="100" y="100" width="824" height="824" fill="url(#bg)"/><circle cx="512" cy="640" r="420" fill="url(#glow)"/></g>
 <rect x="101.5" y="101.5" width="821" height="821" rx="184" fill="none" stroke="url(#sqedge)" stroke-width="3"/>
-<g transform="translate(107.0,94.0) scale(1.62)">
- <g transform="translate(0,9)" fill="#000" opacity="0.35"><path d="M182.7,339.5l149.4,86.3L288,452c-16.7,9.9-36.9,11.4-54.7,4.3l0,0c-2.7-1.1-5.2-2.3-7.8-3.7l-63.8-36.3   L104.8,384c-4.2-2.4-8.1-5.2-11.5-8.4c-12.5-11.6-19.9-28-19.9-45.5V188c0-21.9,11.5-42.2,30.3-53.4l58-34.5L225.9,62   c19.2-11.4,43-11.6,62.4-0.6L336,88.5l-147.8,87.9l-19.6,11.7c-4.3,5.4-6.9,12.3-6.9,19.7v101.8c0,9.8,4.5,18.6,11.5,24.5l0,0l0,0   C176,336.4,179.2,338.2,182.7,339.5L182.7,339.5z"/><path d="M227.6,152.6c0,0,26-5.5,46.7,6.8c29.4,17.5,105,63.2,105,63.2s33.3,13.1,46.3-30.1s-14-61-14-61l-75.9-43.3   L227.6,152.6z"/><path d="M331.7,425.8l78-48.1c0,0,16.9-9,16.3-33.4c-0.4-18.3,0-27.1-0.1-30.3c0-1.2-0.1-2.3-0.6-3.3   c-2.6-6.4-15.7-26.3-36.4-13.9c-4.2,2.5-132.6,79.2-132.6,79.2s-2.8,2.4-7.6,1.8"/></g>
- <g fill="url(#rib)"><path d="M182.7,339.5l149.4,86.3L288,452c-16.7,9.9-36.9,11.4-54.7,4.3l0,0c-2.7-1.1-5.2-2.3-7.8-3.7l-63.8-36.3   L104.8,384c-4.2-2.4-8.1-5.2-11.5-8.4c-12.5-11.6-19.9-28-19.9-45.5V188c0-21.9,11.5-42.2,30.3-53.4l58-34.5L225.9,62   c19.2-11.4,43-11.6,62.4-0.6L336,88.5l-147.8,87.9l-19.6,11.7c-4.3,5.4-6.9,12.3-6.9,19.7v101.8c0,9.8,4.5,18.6,11.5,24.5l0,0l0,0   C176,336.4,179.2,338.2,182.7,339.5L182.7,339.5z"/><path d="M227.6,152.6c0,0,26-5.5,46.7,6.8c29.4,17.5,105,63.2,105,63.2s33.3,13.1,46.3-30.1s-14-61-14-61l-75.9-43.3   L227.6,152.6z"/><path d="M331.7,425.8l78-48.1c0,0,16.9-9,16.3-33.4c-0.4-18.3,0-27.1-0.1-30.3c0-1.2-0.1-2.3-0.6-3.3   c-2.6-6.4-15.7-26.3-36.4-13.9c-4.2,2.5-132.6,79.2-132.6,79.2s-2.8,2.4-7.6,1.8"/></g>
- <path d="M227.6,152.6c0,0,26-5.5,46.7,6.8c29.4,17.5,105,63.2,105,63.2s33.3,13.1,46.3-30.1s-14-61-14-61l-75.9-43.3   L227.6,152.6z" fill="url(#fold)" opacity="0.85"/>
- <path d="M331.7,425.8l78-48.1c0,0,16.9-9,16.3-33.4c-0.4-18.3,0-27.1-0.1-30.3c0-1.2-0.1-2.3-0.6-3.3   c-2.6-6.4-15.7-26.3-36.4-13.9c-4.2,2.5-132.6,79.2-132.6,79.2s-2.8,2.4-7.6,1.8" fill="url(#fold2)" opacity="0.85"/>
- <g fill="url(#shine)"><path d="M182.7,339.5l149.4,86.3L288,452c-16.7,9.9-36.9,11.4-54.7,4.3l0,0c-2.7-1.1-5.2-2.3-7.8-3.7l-63.8-36.3   L104.8,384c-4.2-2.4-8.1-5.2-11.5-8.4c-12.5-11.6-19.9-28-19.9-45.5V188c0-21.9,11.5-42.2,30.3-53.4l58-34.5L225.9,62   c19.2-11.4,43-11.6,62.4-0.6L336,88.5l-147.8,87.9l-19.6,11.7c-4.3,5.4-6.9,12.3-6.9,19.7v101.8c0,9.8,4.5,18.6,11.5,24.5l0,0l0,0   C176,336.4,179.2,338.2,182.7,339.5L182.7,339.5z"/><path d="M227.6,152.6c0,0,26-5.5,46.7,6.8c29.4,17.5,105,63.2,105,63.2s33.3,13.1,46.3-30.1s-14-61-14-61l-75.9-43.3   L227.6,152.6z"/><path d="M331.7,425.8l78-48.1c0,0,16.9-9,16.3-33.4c-0.4-18.3,0-27.1-0.1-30.3c0-1.2-0.1-2.3-0.6-3.3   c-2.6-6.4-15.7-26.3-36.4-13.9c-4.2,2.5-132.6,79.2-132.6,79.2s-2.8,2.4-7.6,1.8"/></g>
- <g fill="none" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="1.6"><path d="M182.7,339.5l149.4,86.3L288,452c-16.7,9.9-36.9,11.4-54.7,4.3l0,0c-2.7-1.1-5.2-2.3-7.8-3.7l-63.8-36.3   L104.8,384c-4.2-2.4-8.1-5.2-11.5-8.4c-12.5-11.6-19.9-28-19.9-45.5V188c0-21.9,11.5-42.2,30.3-53.4l58-34.5L225.9,62   c19.2-11.4,43-11.6,62.4-0.6L336,88.5l-147.8,87.9l-19.6,11.7c-4.3,5.4-6.9,12.3-6.9,19.7v101.8c0,9.8,4.5,18.6,11.5,24.5l0,0l0,0   C176,336.4,179.2,338.2,182.7,339.5L182.7,339.5z"/><path d="M227.6,152.6c0,0,26-5.5,46.7,6.8c29.4,17.5,105,63.2,105,63.2s33.3,13.1,46.3-30.1s-14-61-14-61l-75.9-43.3   L227.6,152.6z"/><path d="M331.7,425.8l78-48.1c0,0,16.9-9,16.3-33.4c-0.4-18.3,0-27.1-0.1-30.3c0-1.2-0.1-2.3-0.6-3.3   c-2.6-6.4-15.7-26.3-36.4-13.9c-4.2,2.5-132.6,79.2-132.6,79.2s-2.8,2.4-7.6,1.8"/></g>
- <rect x="178" y="190" width="196" height="150" rx="34" fill="url(#panel)" stroke="url(#edge)" stroke-width="2.4"/>
- <path d="M268.9,266.9c-1.3,2-3.1,3.6-5.1,4.6l-50.9,37.1c-6,4.4-14.5,3.1-18.9-3c-1.8-2.4-2.6-5.2-2.6-8   c0-4.2,1.9-8.3,5.5-10.9l36.7-26.7l-37.8-24.7c-6.3-4.1-8-12.5-3.9-18.7c2.6-4,6.9-6.1,11.3-6.1c2.5,0,5.1,0.7,7.4,2.2l54.3,35.5   C271.2,252.3,273,260.6,268.9,266.9z" fill="#FFFFFF" transform="translate(6,0)"/>
- <path d="M337,302.4h-49.9c-5.9,0-10.7-4.8-10.7-10.7l0,0c0-5.9,4.8-10.7,10.7-10.7H337c5.9,0,10.7,4.8,10.7,10.7l0,0   C347.7,297.6,342.9,302.4,337,302.4z" fill="#5FF2E3" transform="translate(6,0)"/>
+<!-- frasco de laboratório de vidro com líquido em degradê -->
+<path d="M432 258 H592 V438 L742 708 Q770 768 712 798 H312 Q254 768 282 708 L432 438 Z" fill="#000" opacity="0.35"/>
+<g clip-path="url(#flask)">
+ <path d="M432 250 H592 V430 L742 700 Q770 760 712 790 H312 Q254 760 282 700 L432 430 Z" fill="url(#glass)"/>
+ <path d="M200 560 Q360 520 512 560 T824 560 V820 H200 Z" fill="url(#liquid)"/>
+ <path d="M200 560 Q360 520 512 560 T824 560" fill="none" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="5"/>
+ <circle cx="420" cy="660" r="16" fill="#FFFFFF" fill-opacity="0.45"/>
+ <circle cx="600" cy="700" r="11" fill="#FFFFFF" fill-opacity="0.4"/>
+ <circle cx="530" cy="610" r="8" fill="#FFFFFF" fill-opacity="0.5"/>
+ <path d="M452 270 V440 L330 660" fill="none" stroke="url(#shine)" stroke-width="16" stroke-linecap="round" opacity="0.7"/>
 </g>
+<path d="M432 250 H592 V430 L742 700 Q770 760 712 790 H312 Q254 760 282 700 L432 430 Z" fill="none" stroke="url(#edge)" stroke-width="7" stroke-linejoin="round"/>
+<rect x="410" y="224" width="204" height="40" rx="20" fill="url(#glass)" stroke="url(#edge)" stroke-width="6"/>
+<!-- prompt -->
+<path d="M418 665 L470 700 L418 735" fill="none" stroke="#FFFFFF" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="492" y="718" width="96" height="20" rx="10" fill="#FFFFFF"/>
 </svg>
