@@ -38,9 +38,18 @@ func printReport(_ report: ApplyReport) {
 
 let paths: CodeLabPaths = ProcessInfo.processInfo.environment["CODELAB_HOME"]
     .map { CodeLabPaths(supportDirectory: URL(fileURLWithPath: $0, isDirectory: true)) } ?? .standard
-let template = URL(fileURLWithPath: #filePath)
-    .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-    .appendingPathComponent("environment", isDirectory: true)
+/// Dentro do app instalado o ambiente fica em Contents/Resources/environment; no repositório, em environment/.
+let template: URL = {
+    let executable = URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath()
+    let bundled = executable.deletingLastPathComponent().deletingLastPathComponent()
+        .appendingPathComponent("Resources/environment", isDirectory: true)
+    if FileManager.default.fileExists(atPath: bundled.appendingPathComponent("compose.yaml").path) {
+        return bundled
+    }
+    return URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        .appendingPathComponent("environment", isDirectory: true)
+}()
 
 let args = Array(CommandLine.arguments.dropFirst())
 guard let command = args.first else {

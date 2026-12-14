@@ -1,18 +1,21 @@
 #!/bin/bash
-# Gera dist/CodeLab.app (assinatura ad-hoc, para uso local).
+# Gera dist/CodeLab.app com o app e a linha de comando (codelab-cli).
 # Requer macOS 26 e Xcode 26 (Swift 6.2).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-VERSION="2.0.0"
+VERSION="${CODELAB_VERSION:-2.0.0}"
 APP="dist/CodeLab.app"
 
 swift build -c release --product CodeLab
+swift build -c release --product codelab-cli
 BIN="$(swift build -c release --show-bin-path)"
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN/CodeLab" "$APP/Contents/MacOS/CodeLab"
+# Linha de comando junto do app: /Applications/CodeLab.app/Contents/MacOS/codelab-cli
+cp "$BIN/codelab-cli" "$APP/Contents/MacOS/codelab-cli"
 
 # Ambiente Docker vai dentro do app, sem arquivos gerados nem .env.
 rsync -a --exclude '.env' --exclude 'generated/*/*' environment/ "$APP/Contents/Resources/environment/"
@@ -72,9 +75,11 @@ if [ -z "$IDENTITY" ]; then
   fi
 fi
 if [ -n "$IDENTITY" ]; then
+  codesign --force --options runtime --sign "$IDENTITY" "$APP/Contents/MacOS/codelab-cli"
   codesign --force --deep --options runtime --sign "$IDENTITY" "$APP"
   echo "Assinado com: $IDENTITY"
 else
+  codesign --force --sign - "$APP/Contents/MacOS/codelab-cli"
   codesign --force --deep --sign - "$APP"
   echo "Aviso: assinatura ad-hoc. O macOS vai pedir as permissões de novo a cada build."
   echo "Para evitar, rode uma vez: ./scripts/create-signing-identity.sh"
