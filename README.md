@@ -39,6 +39,9 @@ Docker Desktop você vê `agenda-escolar`, `loja`, etc. Apache, banco, DNS e Mai
 mv dist/CodeLab.app /Applications/
 ```
 
+Para gerar o instalador (DMG com o app e a linha de comando): `./scripts/make-dmg.sh`.
+O arquivo fica em `dist/CodeLab-2.0.0.dmg`.
+
 O certificado local deixa a assinatura do app igual entre um build e outro. Sem ele, o build é
 assinado ad-hoc e o macOS volta a pedir acesso às pastas a cada versão nova.
 
