@@ -1,0 +1,6 @@
+.env
+generated/sites/*
+generated/certs/*
+generated/logs/*
+!generated/*/.gitkeep
+!generated/projects.compose.yaml

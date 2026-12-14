@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+<defs>
+ <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1A1446"/><stop offset="1" stop-color="#06122A"/></linearGradient>
+ <radialGradient id="glow" cx="0.5" cy="0.62" r="0.5"><stop offset="0" stop-color="#2EE6D6" stop-opacity="0.35"/><stop offset="1" stop-color="#2EE6D6" stop-opacity="0"/></radialGradient>
+ <linearGradient id="liquid" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2EE6D6"/><stop offset="0.5" stop-color="#3D7BFF"/><stop offset="1" stop-color="#9B5CFF"/></linearGradient>
+ <linearGradient id="glass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#BFD4FF" stop-opacity="0.22"/><stop offset="1" stop-color="#BFD4FF" stop-opacity="0.10"/></linearGradient>
+ <linearGradient id="edge" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.95"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0.3"/></linearGradient>
+ <linearGradient id="shine" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.5"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></linearGradient>
+ <linearGradient id="sqedge" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.35"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0.04"/></linearGradient>
+ <clipPath id="sq"><rect x="100" y="100" width="824" height="824" rx="185"/></clipPath>
+ <clipPath id="flask"><path id="fp" d="M432 250 H592 V430 L742 700 Q770 760 712 790 H312 Q254 760 282 700 L432 430 Z"/></clipPath>
+</defs>
+<g clip-path="url(#sq)"><rect x="100" y="100" width="824" height="824" fill="url(#bg)"/><circle cx="512" cy="640" r="420" fill="url(#glow)"/></g>
+<rect x="101.5" y="101.5" width="821" height="821" rx="184" fill="none" stroke="url(#sqedge)" stroke-width="3"/>
+<!-- frasco de laboratório de vidro com líquido em degradê -->
+<path d="M432 258 H592 V438 L742 708 Q770 768 712 798 H312 Q254 768 282 708 L432 438 Z" fill="#000" opacity="0.35"/>
+<g clip-path="url(#flask)">
+ <path d="M432 250 H592 V430 L742 700 Q770 760 712 790 H312 Q254 760 282 700 L432 430 Z" fill="url(#glass)"/>
+ <path d="M200 560 Q360 520 512 560 T824 560 V820 H200 Z" fill="url(#liquid)"/>
+ <path d="M200 560 Q360 520 512 560 T824 560" fill="none" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="5"/>
+ <circle cx="420" cy="660" r="16" fill="#FFFFFF" fill-opacity="0.45"/>
+ <circle cx="600" cy="700" r="11" fill="#FFFFFF" fill-opacity="0.4"/>
+ <circle cx="530" cy="610" r="8" fill="#FFFFFF" fill-opacity="0.5"/>
+ <path d="M452 270 V440 L330 660" fill="none" stroke="url(#shine)" stroke-width="16" stroke-linecap="round" opacity="0.7"/>
+</g>
+<path d="M432 250 H592 V430 L742 700 Q770 760 712 790 H312 Q254 760 282 700 L432 430 Z" fill="none" stroke="url(#edge)" stroke-width="7" stroke-linejoin="round"/>
+<rect x="410" y="224" width="204" height="40" rx="20" fill="url(#glass)" stroke="url(#edge)" stroke-width="6"/>
+<!-- prompt -->
+<path d="M418 665 L470 700 L418 735" fill="none" stroke="#FFFFFF" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="492" y="718" width="96" height="20" rx="10" fill="#FFFFFF"/>
+</svg>

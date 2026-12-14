@@ -1,0 +1,277 @@
+import CodeLabCore
+import SwiftUI
+
+struct ProjectDetailView: View {
+    @Environment(AppModel.self) private var model
+    let project: Project
+
+    @State private var phpVersion: PHPVersion
+    @State private var tab: Tab = .files
+    @State private var confirmingRemoval = false
+    @State private var editingDomains = false
+    @State private var domainsDraft = ""
+    @State private var git: GitInfo?
+
+    enum Tab: String, CaseIterable, Identifiable {
+        case files = "Arquivos"
+        case logs = "Logs"
+        var id: String { rawValue }
+    }
+
+    init(project: Project) {
+        self.project = project
+        _phpVersion = State(initialValue: project.phpVersion)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 20) {
+                header
+                actions
+                details
+            }
+            .padding([.horizontal, .top], 28)
+            .padding(.bottom, 16)
+
+            Picker("Mostrar", selection: $tab) {
+                ForEach(Tab.allCases) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .frame(maxWidth: 240)
+            .padding(.horizontal, 28)
+            .padding(.bottom, 12)
+
+            switch tab {
+            case .files:
+                FileListView(root: project.folderURL)
+            case .logs:
+                LogView(file: model.service.paths.logsDirectory.appendingPathComponent("\(project.name)-error.log"))
+            }
+        }
+        .task(id: project.path) { git = await GitInfo.read(folder: project.folderURL) }
+        .navigationTitle(project.name)
+        .navigationSubtitle(project.domain)
+        .onChange(of: phpVersion) { _, newValue in
+            guard newValue != project.phpVersion else { return }
+            var updated = project
+            updated.phpVersion = newValue
+            Task { await model.update(updated) }
+        }
+        .confirmationDialog("Remover \(project.name) do CodeLab?", isPresented: $confirmingRemoval) {
+            Button("Remover", role: .destructive) { Task { await model.remove(project) } }
+        } message: {
+            Text("O domínio \(project.domain) para de funcionar. A pasta, os arquivos e o banco de dados continuam intactos.")
+        }
+    }
+
+    private var domainsEditor: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Domínios extras").font(.headline)
+            Text("Além de \(project.domain), www e *.\(project.domain). Separe por vírgula. Exemplo: talk.connect.lab")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            TextField("talk.connect.lab", text: $domainsDraft)
+                .textFieldStyle(.roundedBorder)
+                .onSubmit(saveDomains)
+            HStack {
+                Spacer()
+                Button("Cancelar") { editingDomains = false }
+                    .keyboardShortcut(.cancelAction)
+                Button("Salvar", action: saveDomains)
+                    .keyboardShortcut(.defaultAction)
+                    .buttonStyle(.glassProminent)
+            }
+        }
+        .padding(16)
+        .frame(width: 360)
+    }
+
+    private func saveDomains() {
+        let domains = domainsDraft.split(separator: ",").map { String($0) }
+        editingDomains = false
+        Task { await model.setExtraDomains(domains, for: project) }
+    }
+
+    private var header: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(project.name)
+                    .font(.largeTitle.weight(.semibold))
+                Link(model.url(for: project).absoluteString, destination: model.url(for: project))
+                    .font(.title3)
+            }
+            Spacer()
+            let container = model.container(for: project)
+            if !project.isDockerApp {
+            Label(container?.isRunning == true ? "Container \(project.name)" : "Container parado",
+                  systemImage: container?.isRunning == true ? "shippingbox.fill" : "shippingbox")
+                .font(.callout.weight(.medium))
+                .foregroundStyle(container?.isRunning == true ? Color.primary : Color.secondary)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .glassEffect(.regular, in: .capsule)
+            }
+            Label(model.hasCertificate(project) ? "HTTPS" : "Só HTTP", systemImage: model.hasCertificate(project) ? "lock.fill" : "lock.open")
+                .font(.callout.weight(.medium))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .glassEffect(.regular, in: .capsule)
+        }
+    }
+
+    private var actions: some View {
+        GlassEffectContainer(spacing: 10) {
+            HStack(spacing: 10) {
+                Button("Abrir no navegador", systemImage: "safari") { model.openInBrowser(project) }
+                    .buttonStyle(.glassProminent)
+                Button("Finder", systemImage: "folder") { model.openInFinder(project.folderURL) }
+                Button("Editor", systemImage: "chevron.left.forwardslash.chevron.right") { model.openInEditor(project.folderURL) }
+                if !project.isDockerApp {
+                    Button("Terminal do projeto", systemImage: "terminal") { model.openProjectShell(project) }
+                        .help("Abre um shell dentro do container \(project.name), com PHP \(project.phpVersion.rawValue), composer e git")
+                }
+                Menu {
+                    ForEach(AIAssistant.allCases) { assistant in
+                        Button(assistant.installedPath == nil ? "Instalar \(assistant.title)…" : assistant.title) {
+                            model.openAssistant(assistant, for: project)
+                        }
+                    }
+                } label: {
+                    Label("IA", systemImage: "sparkles")
+                }
+                .menuStyle(.button)
+                .fixedSize()
+                .help("Abre o Claude Code ou o Codex na pasta do projeto (permissões em Ajustes)")
+                Spacer()
+                Menu {
+                    if project.database == nil {
+                        Button("Criar banco \(ProjectName.databaseName(for: project.name))", systemImage: "cylinder") {
+                            Task { await model.createDatabase(for: project) }
+                        }
+                    }
+                    Toggle("Abrir \(project.domain) no www", isOn: Binding(
+                        get: { project.preferWWW == true },
+                        set: { newValue in
+                            var updated = project
+                            updated.preferWWW = newValue ? true : nil
+                            Task { await model.update(updated) }
+                        }
+                    ))
+                    Button("Terminal do Mac nesta pasta", systemImage: "apple.terminal") { model.openInTerminal(project.folderURL) }
+                    Button("Gerar configuração de novo", systemImage: "arrow.triangle.2.circlepath") {
+                        Task { await model.update(project) }
+                    }
+                    Divider()
+                    Button("Remover do CodeLab…", systemImage: "trash", role: .destructive) { confirmingRemoval = true }
+                } label: {
+                    Label("Mais", systemImage: "ellipsis")
+                }
+                .menuStyle(.button)
+                .fixedSize()
+            }
+            .buttonStyle(.glass)
+            .controlSize(.large)
+        }
+        .disabled(model.activity != nil)
+    }
+
+    private var details: some View {
+        Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 8) {
+            GridRow {
+                Text("Pasta").foregroundStyle(.secondary)
+                Text(project.path).textSelection(.enabled).lineLimit(1).truncationMode(.middle)
+            }
+            if let upstream = project.upstream {
+                GridRow {
+                    Text("Ambiente").foregroundStyle(.secondary)
+                    Text("Docker próprio · \(upstream) · rede \(project.dockerNetwork ?? "—")\(project.websocket == true ? " · WebSocket" : "")")
+                        .textSelection(.enabled)
+                }
+            } else {
+            GridRow {
+                Text("Pasta pública").foregroundStyle(.secondary)
+                Text(project.documentRoot.isEmpty ? "Raiz do projeto" : "\(project.documentRoot)/")
+            }
+            GridRow {
+                Text("PHP").foregroundStyle(.secondary)
+                Picker("PHP", selection: $phpVersion) {
+                    ForEach(PHPVersion.allCases) { Text($0.label).tag($0) }
+                }
+                .labelsHidden()
+                .fixedSize()
+                .disabled(model.activity != nil)
+            }
+            }
+            GridRow {
+                Text("Git").foregroundStyle(.secondary)
+                if let git {
+                    HStack(spacing: 8) {
+                        if let url = git.webURL, let name = git.shortName {
+                            Link(name, destination: url)
+                        } else {
+                            Text(git.remote == nil ? "Sem repositório remoto" : (git.remote ?? ""))
+                        }
+                        if let branch = git.branch {
+                            Label(branch, systemImage: "arrow.triangle.branch").foregroundStyle(.secondary)
+                        }
+                        Text(git.changedFiles == 0 ? "sem alterações" : "\(git.changedFiles) \(git.changedFiles == 1 ? "alteração" : "alterações") não salvas no Git")
+                            .foregroundStyle(git.changedFiles == 0 ? Color.secondary : Color.orange)
+                    }
+                    .textSelection(.enabled)
+                } else {
+                    Text("A pasta não é um repositório Git").foregroundStyle(.secondary)
+                }
+            }
+            GridRow {
+                Text("Outros domínios").foregroundStyle(.secondary)
+                HStack(spacing: 8) {
+                    Text((project.extraDomains ?? []).isEmpty ? "Nenhum" : (project.extraDomains ?? []).joined(separator: ", "))
+                        .textSelection(.enabled)
+                    Button("Editar…") {
+                        domainsDraft = (project.extraDomains ?? []).joined(separator: ", ")
+                        editingDomains = true
+                    }
+                    .controlSize(.small)
+                    .disabled(model.activity != nil)
+                    .popover(isPresented: $editingDomains, arrowEdge: .bottom) { domainsEditor }
+                }
+            }
+            GridRow {
+                Text("Banco").foregroundStyle(.secondary)
+                Text(project.database.map { "\($0)  ·  host db, usuário root" } ?? "Nenhum")
+                    .textSelection(.enabled)
+            }
+        }
+        .font(.callout)
+    }
+}
+
+/// Últimas linhas do log de erros do Apache para o projeto.
+private struct LogView: View {
+    let file: URL
+    @State private var text = ""
+
+    var body: some View {
+        ScrollView {
+            Text(text.isEmpty ? "Sem erros registrados." : text)
+                .font(.system(.callout, design: .monospaced))
+                .foregroundStyle(text.isEmpty ? .secondary : .primary)
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 28)
+                .padding(.bottom, 20)
+        }
+        .task(id: file) {
+            while !Task.isCancelled {
+                if let data = try? Data(contentsOf: file) {
+                    text = String(decoding: data.suffix(60_000), as: UTF8.self)
+                } else {
+                    text = ""
+                }
+                try? await Task.sleep(for: .seconds(2))
+            }
+        }
+    }
+}

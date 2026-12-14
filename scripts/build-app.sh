@@ -1,81 +1,88 @@
-#!/bin/zsh
+#!/bin/bash
+# Gera dist/CodeLab.app com o app e a linha de comando (codelab-cli).
+# Requer macOS 26 e Xcode 26 (Swift 6.2).
 set -euo pipefail
+cd "$(dirname "$0")/.."
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-cd "$ROOT"
+VERSION="${CODELAB_VERSION:-2.0.0}"
+APP="dist/CodeLab.app"
 
-APP_NAME="CodeLab"
-VERSION="1.0.0"
-BUILD="1000"
-BUNDLE_ID="com.codelab.localdev"
-MIN_MACOS="13.0"
-SIGN_IDENTITY="${CODELAB_SIGN_IDENTITY:-}"
-
-BUILD_DIR="$ROOT/.build/release"
-DIST_DIR="$ROOT/dist"
-APP_DIR="$DIST_DIR/$APP_NAME.app"
-CONTENTS="$APP_DIR/Contents"
-MACOS="$CONTENTS/MacOS"
-RESOURCES="$CONTENTS/Resources"
-
-echo "→ Building CodeLab $VERSION ($BUILD)"
 swift build -c release --product CodeLab
+swift build -c release --product codelab-cli
+BIN="$(swift build -c release --show-bin-path)"
 
-rm -rf "$APP_DIR"
-mkdir -p "$MACOS" "$RESOURCES"
+rm -rf "$APP"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+cp "$BIN/CodeLab" "$APP/Contents/MacOS/CodeLab"
+# Linha de comando junto do app: /Applications/CodeLab.app/Contents/MacOS/codelab-cli
+cp "$BIN/codelab-cli" "$APP/Contents/MacOS/codelab-cli"
 
-cp "$BUILD_DIR/CodeLab" "$MACOS/CodeLab"
-chmod +x "$MACOS/CodeLab"
+# Ambiente Docker vai dentro do app, sem arquivos gerados nem .env.
+rsync -a --exclude '.env' --exclude 'generated/*/*' environment/ "$APP/Contents/Resources/environment/"
+for dir in sites certs logs; do mkdir -p "$APP/Contents/Resources/environment/generated/$dir"; done
 
-RESOURCE_BUNDLE="$BUILD_DIR/CodeLab_CodeLab.bundle"
-if [[ -d "$RESOURCE_BUNDLE" ]]; then
-  cp -R "$RESOURCE_BUNDLE" "$RESOURCES/"
+# Ícone da v2 (assets/brand/codelab2-icon.png, gerado de codelab2-icon.svg).
+ICON_LINE=""
+TMP="$(mktemp -d)"
+SRC="assets/brand/codelab2-icon.png"
+ICONSET="$TMP/AppIcon.iconset"
+mkdir -p "$ICONSET"
+for size in 16 32 128 256 512; do
+  sips -z $size $size "$SRC" --out "$ICONSET/icon_${size}x${size}.png" >/dev/null
+  sips -z $((size * 2)) $((size * 2)) "$SRC" --out "$ICONSET/icon_${size}x${size}@2x.png" >/dev/null
+done
+if iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns" 2>/dev/null; then
+  ICON_LINE="<key>CFBundleIconFile</key><string>AppIcon</string>"
 fi
+rm -rf "$TMP"
 
-if [[ "$(uname -s)" == "Darwin" ]]; then
-  "$ROOT/scripts/build-icon.sh" "$RESOURCES/CodeLab.icns"
-fi
-
-cat > "$CONTENTS/Info.plist" <<PLIST
+cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CFBundleDevelopmentRegion</key><string>en</string>
-    <key>CFBundleDisplayName</key><string>CodeLab</string>
-    <key>CFBundleExecutable</key><string>CodeLab</string>
-    <key>CFBundleIdentifier</key><string>$BUNDLE_ID</string>
-    <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
-    <key>CFBundleName</key><string>CodeLab</string>
-    <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>$VERSION</string>
-    <key>CFBundleVersion</key><string>$BUILD</string>
-    <key>CFBundleIconFile</key><string>CodeLab</string>
-    <key>LSMinimumSystemVersion</key><string>$MIN_MACOS</string>
-    <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
-    <key>NSHighResolutionCapable</key><true/>
+  <key>CFBundleName</key><string>CodeLab</string>
+  <key>CFBundleDisplayName</key><string>CodeLab</string>
+  <key>CFBundleIdentifier</key><string>com.djalmamartins.codelab</string>
+  <key>CFBundleExecutable</key><string>CodeLab</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>${VERSION}</string>
+  <key>CFBundleVersion</key><string>${VERSION}</string>
+  <key>CFBundleDevelopmentRegion</key><string>pt-BR</string>
+  <key>LSMinimumSystemVersion</key><string>26.0</string>
+  <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSRemovableVolumesUsageDescription</key><string>O CodeLab lê as pastas dos seus projetos para mostrar os arquivos e criar os sites.</string>
+  <key>NSNetworkVolumesUsageDescription</key><string>O CodeLab lê as pastas dos seus projetos para mostrar os arquivos e criar os sites.</string>
+  <key>NSDocumentsFolderUsageDescription</key><string>O CodeLab lê as pastas dos seus projetos para mostrar os arquivos e criar os sites.</string>
+  <key>NSDesktopFolderUsageDescription</key><string>O CodeLab lê as pastas dos seus projetos para mostrar os arquivos e criar os sites.</string>
+  <key>NSDownloadsFolderUsageDescription</key><string>O CodeLab lê as pastas dos seus projetos para mostrar os arquivos e criar os sites.</string>
+  <key>NSAppleEventsUsageDescription</key><string>O CodeLab abre o Terminal e o editor nas pastas dos projetos.</string>
+  ${ICON_LINE}
 </dict>
 </plist>
 PLIST
 
-plutil -lint "$CONTENTS/Info.plist"
-
-if [[ -n "$SIGN_IDENTITY" ]]; then
-  echo "→ Signing with Developer ID"
-  codesign \
-    --force \
-    --deep \
-    --options runtime \
-    --timestamp \
-    --sign "$SIGN_IDENTITY" \
-    "$APP_DIR"
-else
-  echo "→ Ad-hoc signing for local testing"
-  codesign --force --deep --sign - "$APP_DIR"
+# Assinatura: use uma identidade estável para o macOS lembrar as permissões entre builds.
+# Ordem: CODELAB_SIGN_IDENTITY > "CodeLab Local" (scripts/create-signing-identity.sh) > Apple Development > ad-hoc.
+IDENTITY="${CODELAB_SIGN_IDENTITY:-}"
+if [ -z "$IDENTITY" ]; then
+  IDENTITIES="$(security find-identity -v -p codesigning 2>/dev/null || true)"
+  if echo "$IDENTITIES" | grep -q '"CodeLab Local"'; then
+    IDENTITY="CodeLab Local"
+  elif echo "$IDENTITIES" | grep -q '"Apple Development'; then
+    IDENTITY="$(echo "$IDENTITIES" | grep -o '"Apple Development[^"]*"' | head -1 | tr -d '"')"
+  fi
 fi
-
-codesign --verify --deep --strict --verbose=2 "$APP_DIR"
-
-echo
-echo "✓ $APP_DIR"
-echo "Open with: open \"$APP_DIR\""
+if [ -n "$IDENTITY" ]; then
+  codesign --force --options runtime --sign "$IDENTITY" "$APP/Contents/MacOS/codelab-cli"
+  codesign --force --deep --options runtime --sign "$IDENTITY" "$APP"
+  echo "Assinado com: $IDENTITY"
+else
+  codesign --force --sign - "$APP/Contents/MacOS/codelab-cli"
+  codesign --force --deep --sign - "$APP"
+  echo "Aviso: assinatura ad-hoc. O macOS vai pedir as permissões de novo a cada build."
+  echo "Para evitar, rode uma vez: ./scripts/create-signing-identity.sh"
+fi
+echo "Pronto: $APP"
+echo "Para instalar: mv $APP /Applications/"

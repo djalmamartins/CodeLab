@@ -4,9 +4,4 @@
 xcuserdata/
 DerivedData/
 *.xcuserstate
-
-# CodeLab generated release artifacts
 dist/
-*.dmg
-*.app/
-.DS_Store
