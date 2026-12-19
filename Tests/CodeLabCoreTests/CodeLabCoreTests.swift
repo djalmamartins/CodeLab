@@ -220,6 +220,39 @@ final class ProjectServiceTests: XCTestCase {
         XCTAssertEqual(SubdomainDiscovery.taken(for: saved, in: service.projects + [talk]), [.init(host: "talk.loja.lab", owner: "talk")])
     }
 
+    func testFindsRegisteredHosts() async throws {
+        XCTAssertEqual(RegisteredHosts.hosts(in: """
+        127.0.0.1 erp.connect.lab www.connect.lab connect.lab
+        server_name *.connect.lab studio.connect.lab;
+        CONNECT_JOB_HOST=https://Studio.Moves.lab/x
+        phpmyadmin.lab foo.lab.example.com a-b.c.lab.
+        """), ["erp.connect.lab", "www.connect.lab", "studio.connect.lab", "studio.moves.lab", "a-b.c.lab"])
+
+        let etc = root.appendingPathComponent("etc")
+        let infra = root.appendingPathComponent("infra/nginx/conf.d")
+        try FileManager.default.createDirectory(at: etc, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: infra, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: root.appendingPathComponent("infra/node_modules"), withIntermediateDirectories: true)
+        try "127.0.0.1 localhost\n".write(to: etc.appendingPathComponent("hosts"), atomically: true, encoding: .utf8)
+        try "127.0.0.1 erp.connect.lab api.connect.lab\n".write(to: etc.appendingPathComponent("hosts.backup-codelab-20261213"), atomically: true, encoding: .utf8)
+        try "server_name app.connect.lab;".write(to: infra.appendingPathComponent("connect.conf"), atomically: true, encoding: .utf8)
+        try "x.connect.lab".write(to: root.appendingPathComponent("infra/node_modules/a.json"), atomically: true, encoding: .utf8)
+
+        var hosts = RegisteredHosts()
+        hosts.scanHostsFiles(in: etc)
+        hosts.scanFolder(root.appendingPathComponent("infra"), source: "ambiente lab-infrastructure")
+        XCTAssertEqual(hosts.hosts, ["api.connect.lab", "app.connect.lab", "erp.connect.lab"])
+        XCTAssertEqual(hosts.sources["erp.connect.lab"], ["/etc/hosts.backup-codelab-20261213 (backup)"])
+
+        var connect = Project(name: "connect", path: "/c", documentRoot: "", upstream: "http://connect-erp-app-1:80", dockerNetwork: "lab-network")
+        connect.subdomains = [Subdomain(name: "api", kind: .proxy, target: "http://connect-api:80")]
+        hosts.add("talk.connect.lab", source: "/etc/hosts")
+        hosts.add("www.connect.lab", source: "/etc/hosts")
+        let talk = Project(name: "talk", path: "/t", documentRoot: "", extraDomains: ["talk.connect.lab"])
+        let found = SubdomainDiscovery.registered(for: connect, in: [connect, talk], hosts: hosts)
+        XCTAssertEqual(found.map(\.name), ["app", "erp"], "sem o que já é subdomínio, www ou de outro projeto")
+    }
+
     func testSubdomainValidation() async throws {
         let (project, _) = try await service.create(NewProjectRequest(name: "loja", parentFolder: root.appendingPathComponent("projects")))
         let bad: [[Subdomain]] = [

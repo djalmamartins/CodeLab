@@ -14,6 +14,9 @@ struct ProjectDetailView: View {
     @State private var found: [SubdomainDiscovery.Suggestion] = []
 
     private var taken: [SubdomainDiscovery.Taken] { SubdomainDiscovery.taken(for: project, in: model.projects) }
+    private var registered: [SubdomainDiscovery.Registered] {
+        SubdomainDiscovery.registered(for: project, in: model.projects, hosts: model.registeredHosts)
+    }
     @State private var git: GitInfo?
 
     enum Tab: String, CaseIterable, Identifiable {
@@ -250,8 +253,14 @@ struct ProjectDetailView: View {
                                 }
                             }
                         }
-                    } else if taken.isEmpty {
+                    } else if taken.isEmpty && registered.isEmpty {
                         Text("Nenhum")
+                    }
+                    if !registered.isEmpty {
+                        Text("Pelo curinga: \(registered.map(\.name).joined(separator: ", "))")
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                            .help(registered.map { "\($0.host): \($0.sources.joined(separator: ", "))" }.joined(separator: "\n"))
                     }
                     if !taken.isEmpty {
                         VStack(alignment: .leading, spacing: 2) {

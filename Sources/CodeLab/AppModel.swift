@@ -21,6 +21,8 @@ final class AppModel {
     var services: [ServiceStatus] = []
     /// Todos os ambientes docker compose do Mac (CodeLab e outros, como o lab antigo).
     var composeProjects: [ComposeProject] = []
+    /// Nomes como erp.connect.lab que já aparecem no Mac (hosts, configs antigas, .env, containers).
+    var registeredHosts = RegisteredHosts()
     var mkcertInstalled = false
     var certificateAuthorityTrusted = false
     var dnsConfigured = false
@@ -105,6 +107,7 @@ final class AppModel {
         composeProjects = dockerRunning ? ((try? await service.docker.allComposeProjects()) ?? []) : []
         projects = service.projects
         guard full else { return }
+        registeredHosts = await service.registeredHosts()
         prerequisites = await Prerequisites().check()
         mkcertInstalled = service.certificates.isAvailable
         dnsConfigured = service.system.isResolverConfigured(port: settings.dnsPort)
