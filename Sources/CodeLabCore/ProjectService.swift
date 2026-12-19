@@ -49,9 +49,12 @@ public final class ProjectService: @unchecked Sendable {
     public var certificates: CertificateManager { CertificateManager(runner: runner, certsDirectory: paths.certsDirectory) }
     public var system: SystemSetup { SystemSetup(runner: runner) }
 
-    public func installEnvironment(from template: URL) throws {
-        try EnvironmentInstaller(template: template, paths: paths).install(settings: settings)
+    /// Devolve true quando os arquivos do ambiente mudaram (ex.: app atualizado); reiniciar aplica.
+    @discardableResult
+    public func installEnvironment(from template: URL) throws -> Bool {
+        let changed = try EnvironmentInstaller(template: template, paths: paths).install(settings: settings)
         try writeProjectsCompose()
+        return changed
     }
 
     /// Sobe o ambiente inteiro, com um container por projeto, e reaplica as configurações.

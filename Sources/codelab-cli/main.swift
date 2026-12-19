@@ -28,6 +28,7 @@ Uso: codelab-cli <comando>
   envs                               Lista todos os ambientes Docker do Mac
   sync                               Regenera a configuração de todos os projetos
   dns                                Configura /etc/resolver/lab (pede senha de administrador)
+  version                            Mostra a versão e se há uma mais nova publicada no GitHub
 
 Variável CODELAB_HOME troca a pasta de dados (padrão: ~/Library/Application Support/CodeLab).
 """
@@ -219,6 +220,16 @@ do {
     case "sync":
         printReport(try await service.syncAll())
         print("Configuração regenerada.")
+
+    case "version", "--version":
+        print("CodeLab \(CodeLabVersion.current)")
+        let current = AppVersion(CodeLabVersion.current)!
+        if let release = try await UpdateChecker().availableUpdate(current: current) {
+            print("Versão nova disponível: \(release.version) (\(release.pageURL.absoluteString))")
+            print("Abra o CodeLab e clique em Atualizar, ou baixe: \(release.dmgURL.absoluteString)")
+        } else {
+            print("Está atualizado.")
+        }
 
     case "dns":
         try await service.system.configureResolver(port: service.settings.dnsPort)

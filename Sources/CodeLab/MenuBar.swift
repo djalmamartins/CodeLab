@@ -5,6 +5,7 @@ import SwiftUI
 /// Ícone do CodeLab na barra de menus (canto superior direito), com status e atalhos.
 struct MenuBarContent: View {
     @Environment(AppModel.self) private var model
+    @Environment(UpdateModel.self) private var updates
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
@@ -54,6 +55,20 @@ struct MenuBarContent: View {
 
         Divider()
 
+        if let release = updates.available {
+            Button("Atualizar para \(release.version)…") {
+                openWindow(id: "main")
+                NSApp.activate()
+                updates.showingSheet = true
+            }
+        } else {
+            Button("Procurar atualizações…") {
+                openWindow(id: "main")
+                NSApp.activate()
+                Task { await updates.check(userInitiated: true) }
+            }
+            .disabled(updates.checking)
+        }
         Button("Abrir o CodeLab") {
             openWindow(id: "main")
             NSApp.activate()
