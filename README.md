@@ -86,6 +86,15 @@ você cria, por exemplo, `api.loja.lab` e escolhe o destino:
 
 O certificado HTTPS do projeto já cobre `*.<nome>.lab`, então os subdomínios saem com HTTPS sem passo extra.
 
+**Servidores (SSH)**: em **Servidores › Editar…** você cadastra onde o projeto roda de verdade
+(produção, homologação…): endereço, porta, usuário, a pasta do projeto no servidor e como entrar,
+por **chave SSH** (um arquivo como `~/.ssh/id_ed25519`; em branco usa as chaves padrão e o ssh-agent)
+ou por **senha**. A senha vai para o Keychain do Mac, nunca para o `projects.json`; na primeira conexão o
+macOS pode perguntar se o `security` pode ler a senha (clique em **Permitir Sempre**). **Testar conexão**
+entra, confere a pasta e sai. Depois, o botão com o nome do servidor abre o Terminal já conectado e na
+pasta do projeto. Na primeira conexão a identidade do servidor fica em `~/.ssh/known_hosts`; se ela mudar
+depois, o SSH recusa.
+
 Um projeto pode responder por **outros domínios .lab** além de `<nome>.lab` (por exemplo,
 `talk.connect.lab`). Esses projetos são carregados antes, então vencem curingas como `*.connect.lab`.
 Respostas em streaming (SSE) saem do PHP sem buffer.
@@ -116,6 +125,7 @@ swift run codelab-cli sub loja add app --proxy http://host.docker.internal:5173
 swift run codelab-cli sub loja remove docs
 swift run codelab-cli list
 swift run codelab-cli shell loja      # shell dentro do container do projeto
+swift run codelab-cli ssh loja Produção  # entra por SSH no servidor cadastrado no app
 swift run codelab-cli envs            # todos os ambientes Docker do Mac
 swift run codelab-cli status
 swift run codelab-cli down

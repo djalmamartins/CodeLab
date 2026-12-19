@@ -301,9 +301,43 @@ final class AppModel {
         return errorMessage == nil
     }
 
+    /// Salva os servidores SSH. Senhas novas vão para o Keychain; as de servidores tirados da lista são apagadas.
+    /// Devolve true quando deu certo, para a folha poder fechar.
+    func setServers(_ servers: [RemoteServer], passwords: [UUID: String], for project: Project) -> Bool {
+        errorMessage = nil
+        do {
+            for server in servers where server.authentication == .password {
+                if let password = passwords[server.id], !password.isEmpty {
+                    try ServerKeychain.setPassword(password, for: server)
+                } else if !ServerKeychain.hasPassword(for: server) {
+                    throw CodeLabError.invalidProjectName("Digite a senha de \(server.name).")
+                }
+            }
+            try service.setServers(servers, for: project)
+            let kept = Set(servers.filter { $0.authentication == .password }.map(\.id))
+            for old in project.servers ?? [] where !kept.contains(old.id) { ServerKeychain.removePassword(for: old) }
+            projects = service.projects
+            return true
+        } catch {
+            errorMessage = error.localizedDescription
+            return false
+        }
+    }
+
+    /// Abre o Terminal já conectado por SSH ao servidor, na pasta do projeto lá.
+    func openServerShell(_ server: RemoteServer, for project: Project) {
+        do {
+            let file = try RemoteShell.writeCommandFile(for: server, project: project)
+            open(file, withBundleID: "com.apple.Terminal", appName: "Terminal")
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
     func remove(_ project: Project) async {
         await perform("Removendo \(project.name) do CodeLab…") {
             let report = try await service.remove(project)
+            for server in project.servers ?? [] { ServerKeychain.removePassword(for: server) }
             selection = .environment
             return report
         }

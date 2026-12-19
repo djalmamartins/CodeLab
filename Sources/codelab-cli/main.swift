@@ -25,6 +25,7 @@ Uso: codelab-cli <comando>
   list                               Lista os projetos
   remove <nome>                      Tira o projeto do CodeLab (não apaga arquivos nem banco)
   shell <nome>                       Abre um shell dentro do container do projeto
+  ssh <nome> [servidor]              Entra por SSH num servidor cadastrado no app (o primeiro, se não disser qual)
   envs                               Lista todos os ambientes Docker do Mac
   sync                               Regenera a configuração de todos os projetos
   dns                                Configura /etc/resolver/lab (pede senha de administrador)
@@ -225,6 +226,27 @@ do {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: docker)
         process.arguments = ProjectShell.dockerArguments(for: project)
+        try process.run()
+        process.waitUntilExit()
+        exit(process.terminationStatus)
+
+    case "ssh":
+        guard args.count > 1, let project = service.projects.first(where: { $0.name == args[1] }) else {
+            print("Projeto não encontrado.")
+            exit(1)
+        }
+        let servers = project.servers ?? []
+        let wanted = args.count > 2 ? args[2].lowercased() : nil
+        guard let server = wanted.map({ name in servers.first { $0.name.lowercased() == name } }) ?? servers.first else {
+            print(servers.isEmpty
+                  ? "\(project.name) não tem servidor cadastrado. Cadastre em CodeLab > \(project.name) > Servidores."
+                  : "Servidores de \(project.name): \(servers.map(\.name).joined(separator: ", "))")
+            exit(1)
+        }
+        let script = try RemoteShell.writeCommandFile(for: server, project: project)
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/zsh")
+        process.arguments = [script.path]
         try process.run()
         process.waitUntilExit()
         exit(process.terminationStatus)

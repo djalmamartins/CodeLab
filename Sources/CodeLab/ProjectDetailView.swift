@@ -11,6 +11,7 @@ struct ProjectDetailView: View {
     @State private var editingDomains = false
     @State private var domainsDraft = ""
     @State private var editingSubdomains = false
+    @State private var editingServers = false
     @State private var found: [SubdomainDiscovery.Suggestion] = []
 
     private var taken: [SubdomainDiscovery.Taken] { SubdomainDiscovery.taken(for: project, in: model.projects) }
@@ -67,6 +68,7 @@ struct ProjectDetailView: View {
             Task { await model.update(updated) }
         }
         .sheet(isPresented: $editingSubdomains) { SubdomainsSheet(project: project) }
+        .sheet(isPresented: $editingServers) { ServersSheet(project: project) }
         .confirmationDialog("Remover \(project.name) do CodeLab?", isPresented: $confirmingRemoval) {
             Button("Remover", role: .destructive) { Task { await model.remove(project) } }
         } message: {
@@ -291,6 +293,31 @@ struct ProjectDetailView: View {
                     .controlSize(.small)
                     .disabled(model.activity != nil)
                     .popover(isPresented: $editingDomains, arrowEdge: .bottom) { domainsEditor }
+                }
+            }
+            GridRow {
+                Text("Servidores").foregroundStyle(.secondary)
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    if let servers = project.servers, !servers.isEmpty {
+                        VStack(alignment: .leading, spacing: 4) {
+                            ForEach(servers) { server in
+                                HStack(spacing: 8) {
+                                    Button("\(server.name)", systemImage: "terminal") { model.openServerShell(server, for: project) }
+                                        .controlSize(.small)
+                                        .help("Abre o Terminal já conectado por SSH em \(server.summary)\(server.remotePath.map { ", na pasta \($0)" } ?? "")")
+                                    Text("\(server.summary)\(server.remotePath.map { "  ·  \($0)" } ?? "")")
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                        .truncationMode(.middle)
+                                        .textSelection(.enabled)
+                                }
+                            }
+                        }
+                    } else {
+                        Text("Nenhum")
+                    }
+                    Button("Editar…") { editingServers = true }
+                        .controlSize(.small)
                 }
             }
             GridRow {

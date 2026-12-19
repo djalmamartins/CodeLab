@@ -391,3 +391,157 @@ struct SubdomainsSheet: View {
         return url.path.hasPrefix(prefix) ? String(url.path.dropFirst(prefix.count)) : url.path
     }
 }
+
+/// Servidores de verdade do projeto (produção, homologação…), para abrir um terminal SSH neles.
+/// Senhas vão para o Keychain do Mac; o projects.json guarda só endereço, usuário, porta e o caminho da chave.
+struct ServersSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let project: Project
+
+    @State private var servers: [RemoteServer]
+    /// Senhas digitadas agora. Em branco = manter a que já está no Keychain.
+    @State private var passwords: [UUID: String] = [:]
+    @State private var testing: UUID?
+    @State private var results: [UUID: (ok: Bool, text: String)] = [:]
+
+    init(project: Project) {
+        self.project = project
+        _servers = State(initialValue: project.servers ?? [])
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Form {
+                if servers.isEmpty {
+                    Section {
+                        Text("Nenhum servidor. Cadastre o servidor onde \(project.name) roda de verdade para abrir um terminal nele com um clique.")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                ForEach($servers) { $server in
+                    Section {
+                        TextField("Nome", text: $server.name, prompt: Text("Produção"))
+                        HStack {
+                            TextField("Endereço", text: $server.host, prompt: Text("meusite.com.br ou 203.0.113.10"))
+                            TextField("Porta", value: $server.port, format: .number.grouping(.never))
+                                .frame(width: 110)
+                        }
+                        TextField("Usuário", text: $server.user, prompt: Text("deploy"))
+                        Picker("Entrar com", selection: $server.authentication) {
+                            ForEach(RemoteServer.Authentication.allCases) { Text($0.label).tag($0) }
+                        }
+                        .pickerStyle(.segmented)
+                        switch server.authentication {
+                        case .key:
+                            HStack {
+                                TextField("Chave", text: Binding(
+                                    get: { server.keyPath ?? "" },
+                                    set: { server.keyPath = $0 }
+                                ), prompt: Text("Padrão do ~/.ssh e ssh-agent"))
+                                Button("Escolher…") {
+                                    if let path = chooseKey(current: server.keyPath) { server.keyPath = path }
+                                }
+                            }
+                        case .password:
+                            SecureField("Senha", text: Binding(
+                                get: { passwords[server.id] ?? "" },
+                                set: { passwords[server.id] = $0 }
+                            ), prompt: Text(hasStoredPassword(server) ? "Guardada no Keychain (digite para trocar)" : "Senha do usuário no servidor"))
+                        }
+                        TextField("Pasta no servidor", text: Binding(
+                            get: { server.remotePath ?? "" },
+                            set: { server.remotePath = $0 }
+                        ), prompt: Text("/var/www/\(project.name)"))
+                        HStack(alignment: .firstTextBaseline) {
+                            Button(testing == server.id ? "Testando…" : "Testar conexão", systemImage: "bolt.horizontal") {
+                                Task { await test(server) }
+                            }
+                            .disabled(testing != nil)
+                            if let result = results[server.id] {
+                                Text(result.text)
+                                    .font(.callout)
+                                    .foregroundStyle(result.ok ? Color.green : Color.red)
+                                    .lineLimit(4)
+                                    .textSelection(.enabled)
+                            }
+                            Spacer()
+                            Button("Remover", systemImage: "minus.circle.fill", role: .destructive) {
+                                servers.removeAll { $0.id == server.id }
+                                passwords[server.id] = nil
+                            }
+                            .labelStyle(.iconOnly)
+                            .buttonStyle(.borderless)
+                            .foregroundStyle(.secondary)
+                        }
+                    } header: {
+                        Text(server.name.isEmpty ? "Servidor" : server.name)
+                    }
+                }
+                Section {
+                    Button("Adicionar servidor", systemImage: "plus") {
+                        servers.append(RemoteServer(name: servers.isEmpty ? "Produção" : "", host: "", user: ""))
+                    }
+                    .buttonStyle(.borderless)
+                } footer: {
+                    Text("Na primeira conexão o CodeLab guarda a identidade do servidor em ~/.ssh/known_hosts; se ela mudar, o SSH recusa. Senhas ficam no Keychain do Mac; o macOS pode pedir para permitir o acesso na primeira vez (clique em Permitir Sempre).")
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .formStyle(.grouped)
+
+            SheetButtons(confirmTitle: "Salvar", canConfirm: model.activity == nil && testing == nil) {
+                if model.setServers(servers, passwords: passwords, for: project) { dismiss() }
+            }
+        }
+        .frame(width: 600, height: 600)
+        .onDisappear(perform: forgetUnsavedPasswords)
+    }
+
+    private func hasStoredPassword(_ server: RemoteServer) -> Bool {
+        (project.servers ?? []).contains { $0.id == server.id } && ServerKeychain.hasPassword(for: server)
+    }
+
+    /// O teste com senha precisa dela no Keychain (é de lá que o ssh lê).
+    private func test(_ server: RemoteServer) async {
+        testing = server.id
+        results[server.id] = nil
+        defer { testing = nil }
+        do {
+            try server.validate()
+            if server.authentication == .password {
+                if let password = passwords[server.id], !password.isEmpty {
+                    try ServerKeychain.setPassword(password, for: server)
+                } else if !ServerKeychain.hasPassword(for: server) {
+                    throw CodeLabError.invalidProjectName("Digite a senha primeiro.")
+                }
+            }
+            let folder = try await RemoteShell.test(server)
+            results[server.id] = (true, "Conectou. Pasta: \(folder)")
+        } catch {
+            results[server.id] = (false, error.localizedDescription)
+        }
+    }
+
+    /// Senhas guardadas só para testar um servidor que acabou não sendo salvo.
+    private func forgetUnsavedPasswords() {
+        let saved = Set((model.project(id: project.id)?.servers ?? []).map(\.id))
+        for server in servers where server.authentication == .password && !saved.contains(server.id) {
+            ServerKeychain.removePassword(for: server)
+        }
+    }
+
+    private func chooseKey(current: String?) -> String? {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.showsHiddenFiles = true
+        let home = NSHomeDirectory()
+        panel.directoryURL = URL(fileURLWithPath: current.map { RemoteShell.expandedKeyPath($0) } ?? (home as NSString).appendingPathComponent(".ssh"))
+        panel.prompt = "Escolher"
+        panel.message = "Escolha a chave privada (o arquivo sem .pub), como id_ed25519."
+        guard panel.runModal() == .OK, let url = panel.url else { return nil }
+        let path = url.path
+        return path.hasPrefix(home + "/") ? "~/" + path.dropFirst(home.count + 1) : path
+    }
+}

@@ -54,6 +54,8 @@ public struct Project: Codable, Identifiable, Hashable, Sendable {
     /// Subdomínios com destino próprio, ex.: api.<nome>.lab servindo outra pasta.
     /// Os que não estão aqui continuam caindo no site principal (o curinga *.<nome>.lab).
     public var subdomains: [Subdomain]?
+    /// Servidores de verdade onde o projeto roda (produção, homologação…), para abrir um terminal SSH.
+    public var servers: [RemoteServer]?
 
     public var isDockerApp: Bool { upstream != nil }
 
