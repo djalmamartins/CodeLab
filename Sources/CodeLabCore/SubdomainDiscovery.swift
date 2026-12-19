@@ -25,6 +25,26 @@ public enum SubdomainDiscovery {
         public var subdomain: Subdomain { Subdomain(name: name, kind: .folder, target: folder) }
     }
 
+    /// Um endereço <algo>.<projeto>.lab que aparece registrado no Mac (hosts, configs antigas, .env,
+    /// containers) mas não tem configuração própria no CodeLab: hoje ele cai no curinga do projeto.
+    public struct Registered: Identifiable, Hashable, Sendable {
+        public var id: String { host }
+        public let host: String
+        /// O começo do nome: erp em erp.connect.lab.
+        public let name: String
+        public let sources: [String]
+    }
+
+    public static func registered(for project: Project, in projects: [Project], hosts: RegisteredHosts) -> [Registered] {
+        let suffix = "." + project.domain
+        let configured = Set(project.subdomainHosts + ["www" + suffix])
+        let other = Set(taken(for: project, in: projects).map(\.host))
+        return hosts.sources
+            .filter { $0.key.hasSuffix(suffix) && !configured.contains($0.key) && !other.contains($0.key) }
+            .map { Registered(host: $0.key, name: String($0.key.dropLast(suffix.count)), sources: $0.value.sorted()) }
+            .sorted { $0.host < $1.host }
+    }
+
     public static func taken(for project: Project, in projects: [Project]) -> [Taken] {
         let suffix = "." + project.domain
         return projects

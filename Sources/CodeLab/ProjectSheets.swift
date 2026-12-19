@@ -194,6 +194,11 @@ struct SubdomainsSheet: View {
     @State private var rows: [Row]
     @State private var suggestions: [SubdomainDiscovery.Suggestion] = []
     @State private var taken: [SubdomainDiscovery.Taken] = []
+    @State private var registered: [SubdomainDiscovery.Registered] = []
+
+    private var pendingRegistered: [SubdomainDiscovery.Registered] {
+        registered.filter { item in !rows.contains { $0.name == item.name } }
+    }
 
     /// Sugestões que ainda não estão na lista sendo editada.
     private var pendingSuggestions: [SubdomainDiscovery.Suggestion] {
@@ -291,9 +296,36 @@ struct SubdomainsSheet: View {
                         HStack {
                             Text("Adicione e clique em Salvar para ativar.").foregroundStyle(.secondary)
                             Spacer()
-                            Button("Adicionar todos") { pendingSuggestions.forEach(add) }
+                            Button("Adicionar todos") { for suggestion in pendingSuggestions { add(suggestion) } }
                                 .buttonStyle(.borderless)
                         }
+                    }
+                }
+
+                if !pendingRegistered.isEmpty {
+                    Section {
+                        ForEach(pendingRegistered) { item in
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(item.host)
+                                    Text(RegisteredHosts.summary(item.sources))
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(2)
+                                }
+                                Spacer()
+                                if (try? Subdomain.validate(name: item.name)) != nil {
+                                    Button("Adicionar") { add(item) }
+                                }
+                            }
+                        }
+                    } header: {
+                        Text("Já registrados no Mac")
+                    } footer: {
+                        Text(project.isDockerApp
+                             ? "Hoje eles respondem pelo curinga *.\(project.domain), e o app do container escolhe a área pelo endereço. Adicionar fixa o subdomínio, encaminhando para \(project.upstream ?? "o container")."
+                             : "Hoje eles abrem o site principal pelo curinga *.\(project.domain). Adicione para escolher outra pasta ou destino.")
+                            .foregroundStyle(.secondary)
                     }
                 }
 
@@ -311,6 +343,7 @@ struct SubdomainsSheet: View {
             .task(id: project) {
                 suggestions = SubdomainDiscovery.suggestions(for: project, in: model.projects)
                 taken = SubdomainDiscovery.taken(for: project, in: model.projects)
+                registered = SubdomainDiscovery.registered(for: project, in: model.projects, hosts: model.registeredHosts)
             }
 
             SheetButtons(confirmTitle: "Salvar", canConfirm: model.activity == nil) {
@@ -319,6 +352,15 @@ struct SubdomainsSheet: View {
             }
         }
         .frame(width: 600, height: 540)
+    }
+
+    private func add(_ item: SubdomainDiscovery.Registered) {
+        if let upstream = project.upstream {
+            rows.append(Row(name: item.name, kind: .proxy, target: upstream))
+        } else {
+            let folder = FileManager.default.fileExists(atPath: project.resolveFolder(item.name)) ? item.name : project.documentRoot
+            rows.append(Row(name: item.name, kind: .folder, target: folder))
+        }
     }
 
     private func add(_ suggestion: SubdomainDiscovery.Suggestion) {

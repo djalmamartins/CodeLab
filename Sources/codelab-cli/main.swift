@@ -177,6 +177,13 @@ do {
         for item in SubdomainDiscovery.taken(for: current, in: service.projects) {
             print("\(item.host.padding(toLength: 32, withPad: " ", startingAt: 0)) projeto \(item.owner)")
         }
+        let registered = SubdomainDiscovery.registered(for: current, in: service.projects, hosts: await service.registeredHosts())
+        if !registered.isEmpty {
+            print("\nJá registrados no Mac (hoje respondem pelo curinga *.\(current.domain)):")
+            for item in registered {
+                print("  \(item.host.padding(toLength: 30, withPad: " ", startingAt: 0)) \(RegisteredHosts.summary(item.sources))")
+            }
+        }
         let found = SubdomainDiscovery.suggestions(for: current, in: service.projects)
         if !found.isEmpty {
             print("\nEncontrados na pasta (ative com: codelab-cli sub \(current.name) add <sub> --pasta <pasta>):")
