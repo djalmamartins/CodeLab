@@ -4,16 +4,23 @@ import SwiftUI
 @main
 struct CodeLabApp: App {
     @State private var model = AppModel()
+    @State private var updates = UpdateModel()
 
     var body: some Scene {
         WindowGroup("CodeLab", id: "main") {
             RootView()
                 .environment(model)
+                .environment(updates)
                 .frame(minWidth: 980, minHeight: 620)
                 .task { await model.bootstrap() }
+                .task { await updates.runPeriodicChecks() }
         }
         .windowToolbarStyle(.unified)
         .commands {
+            CommandGroup(after: .appInfo) {
+                Button("Procurar atualizações…") { Task { await updates.check(userInitiated: true) } }
+                    .disabled(updates.checking || updates.installing != nil)
+            }
             CommandGroup(after: .newItem) {
                 Button("Novo projeto…") { model.showingNewProject = true }
                     .keyboardShortcut("n", modifiers: [.command])
@@ -33,12 +40,14 @@ struct CodeLabApp: App {
         Settings {
             SettingsView()
                 .environment(model)
+                .environment(updates)
         }
 
         // Fica na barra de menus enquanto o app está aberto; o frasco cheio indica ambiente rodando.
         MenuBarExtra {
             MenuBarContent()
                 .environment(model)
+                .environment(updates)
         } label: {
             Image(systemName: model.isEnvironmentRunning ? "flask.fill" : "flask")
         }

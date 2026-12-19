@@ -4,7 +4,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-VERSION="${CODELAB_VERSION:-2.0.0}"
+# Versão: Sources/CodeLabCore/Version.swift (ou CODELAB_VERSION para testar).
+VERSION="${CODELAB_VERSION:-$(sed -n 's/.*current = "\(.*\)".*/\1/p' Sources/CodeLabCore/Version.swift)}"
 APP="dist/CodeLab.app"
 
 swift build -c release --product CodeLab

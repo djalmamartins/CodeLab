@@ -4,6 +4,7 @@ import SwiftUI
 
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
+    @Environment(UpdateModel.self) private var updates
     @State private var draft = CodeLabSettings()
     @State private var saved = false
     @AppStorage(AppearanceMode.storageKey) private var appearance: AppearanceMode = .system
@@ -28,6 +29,21 @@ struct SettingsView: View {
                     ForEach(AppearanceMode.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
                 }
                 .onChange(of: appearance) { _, newValue in newValue.apply() }
+            }
+
+            Section {
+                Toggle("Procurar atualizações automaticamente", isOn: Binding(
+                    get: { updates.autoCheck },
+                    set: { updates.autoCheck = $0 }
+                ))
+                LabeledContent("Versão instalada", value: updates.current.description)
+                Button("Procurar agora") { Task { await updates.check(userInitiated: true) } }
+                    .disabled(updates.checking)
+            } header: {
+                Text("Atualizações")
+            } footer: {
+                Text("O CodeLab olha as versões publicadas no GitHub ao abrir e a cada 6 horas, e só instala quando você clicar em Atualizar.")
+                    .foregroundStyle(.secondary)
             }
 
             Section {
