@@ -308,7 +308,7 @@ struct SubdomainsSheet: View {
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(item.host)
-                                    Text(item.sources.joined(separator: " · "))
+                                    Text(RegisteredHosts.summary(item.sources))
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                         .lineLimit(2)

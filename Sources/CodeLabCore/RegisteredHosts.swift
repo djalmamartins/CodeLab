@@ -12,6 +12,12 @@ public struct RegisteredHosts: Sendable {
 
     public var hosts: [String] { sources.keys.sorted() }
 
+    /// Até `limit` fontes, e "+N" para o resto, para caber numa linha.
+    public static func summary(_ sources: [String], limit: Int = 3) -> String {
+        let shown = sources.prefix(limit).joined(separator: " · ")
+        return sources.count > limit ? "\(shown) · +\(sources.count - limit)" : shown
+    }
+
     public mutating func add(_ host: String, source: String) {
         sources[host, default: []].insert(source)
     }
@@ -78,7 +84,7 @@ public struct RegisteredHosts: Sendable {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: etc.path)) ?? []
         for name in names.sorted() where name == "hosts" || name.hasPrefix("hosts.") || name.hasPrefix("hosts-") {
             guard let text = try? String(contentsOf: etc.appendingPathComponent(name), encoding: .utf8) else { continue }
-            scan(text: text, source: name == "hosts" ? "/etc/hosts" : "/etc/\(name) (backup)")
+            scan(text: text, source: name == "hosts" ? "/etc/hosts" : "backup do /etc/hosts")
         }
     }
 
@@ -89,7 +95,8 @@ public struct RegisteredHosts: Sendable {
             guard let names = try? fm.contentsOfDirectory(atPath: project.path) else { continue }
             for name in names where name.hasPrefix(".env") || name.hasPrefix("docker-compose") || name.hasPrefix("compose.") {
                 guard let text = try? String(contentsOf: project.folderURL.appendingPathComponent(name), encoding: .utf8) else { continue }
-                scan(text: text, source: "\(name) de \(project.name)")
+                // .env, .env.local, .env.backup-… contam como uma fonte só.
+                scan(text: text, source: "\(name.hasPrefix(".env") ? ".env" : name) de \(project.name)")
             }
         }
     }

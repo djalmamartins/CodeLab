@@ -242,7 +242,7 @@ final class ProjectServiceTests: XCTestCase {
         hosts.scanHostsFiles(in: etc)
         hosts.scanFolder(root.appendingPathComponent("infra"), source: "ambiente lab-infrastructure")
         XCTAssertEqual(hosts.hosts, ["api.connect.lab", "app.connect.lab", "erp.connect.lab"])
-        XCTAssertEqual(hosts.sources["erp.connect.lab"], ["/etc/hosts.backup-codelab-20261213 (backup)"])
+        XCTAssertEqual(hosts.sources["erp.connect.lab"], ["backup do /etc/hosts"])
 
         var connect = Project(name: "connect", path: "/c", documentRoot: "", upstream: "http://connect-erp-app-1:80", dockerNetwork: "lab-network")
         connect.subdomains = [Subdomain(name: "api", kind: .proxy, target: "http://connect-api:80")]
@@ -251,6 +251,7 @@ final class ProjectServiceTests: XCTestCase {
         let talk = Project(name: "talk", path: "/t", documentRoot: "", extraDomains: ["talk.connect.lab"])
         let found = SubdomainDiscovery.registered(for: connect, in: [connect, talk], hosts: hosts)
         XCTAssertEqual(found.map(\.name), ["app", "erp"], "sem o que já é subdomínio, www ou de outro projeto")
+        XCTAssertEqual(RegisteredHosts.summary(["a", "b", "c", "d", "e"]), "a · b · c · +2")
     }
 
     func testSubdomainValidation() async throws {

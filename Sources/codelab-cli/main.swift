@@ -181,7 +181,7 @@ do {
         if !registered.isEmpty {
             print("\nJá registrados no Mac (hoje respondem pelo curinga *.\(current.domain)):")
             for item in registered {
-                print("  \(item.host.padding(toLength: 30, withPad: " ", startingAt: 0)) \(item.sources.joined(separator: ", "))")
+                print("  \(item.host.padding(toLength: 30, withPad: " ", startingAt: 0)) \(RegisteredHosts.summary(item.sources))")
             }
         }
         let found = SubdomainDiscovery.suggestions(for: current, in: service.projects)
