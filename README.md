@@ -62,6 +62,18 @@ muda nos Ajustes) e o **Terminal do projeto**, que abre um shell dentro do conta
 versão certa do PHP, composer e git (faz o papel de um SSH local). Também há a lista de arquivos e o
 log de erros do Apache.
 
+**Subdomínios**: por padrão qualquer `*.<nome>.lab` abre o site principal. Em **Subdomínios › Editar…**
+você cria, por exemplo, `api.loja.lab` e escolhe o destino:
+
+- **Pasta**: serve outra pasta (relativa ao projeto, como `api/public`, ou qualquer pasta dentro da pasta
+  visível para o Docker), com o PHP do projeto. Se a pasta não existir, o CodeLab cria.
+- **Redirecionar**: o navegador vai para outro endereço, mantendo o caminho (302).
+- **Encaminhar**: o Apache busca a resposta em outro serviço e devolve com o domínio .lab, inclusive
+  WebSocket. Para algo rodando no Mac (Vite, Node) use `http://host.docker.internal:5173`; para um
+  container, o nome dele.
+
+O certificado HTTPS do projeto já cobre `*.<nome>.lab`, então os subdomínios saem com HTTPS sem passo extra.
+
 Um projeto pode responder por **outros domínios .lab** além de `<nome>.lab` (por exemplo,
 `talk.connect.lab`). Esses projetos são carregados antes, então vencem curingas como `*.connect.lab`.
 Respostas em streaming (SSE) saem do PHP sem buffer.
@@ -86,6 +98,10 @@ swift run codelab-cli up               # liga
 swift run codelab-cli create loja --in ~/Sites --php 8.3
 swift run codelab-cli adopt ~/Sites/site-antigo --php 8.1
 swift run codelab-cli domain talk add talk.connect.lab
+swift run codelab-cli sub loja add api --pasta api/public
+swift run codelab-cli sub loja add docs --redirect https://exemplo.com/docs
+swift run codelab-cli sub loja add app --proxy http://host.docker.internal:5173
+swift run codelab-cli sub loja remove docs
 swift run codelab-cli list
 swift run codelab-cli shell loja      # shell dentro do container do projeto
 swift run codelab-cli envs            # todos os ambientes Docker do Mac

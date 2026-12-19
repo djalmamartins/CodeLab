@@ -16,6 +16,11 @@ Uso: codelab-cli <comando>
   adopt-docker <nome> --upstream http://container:80 --network <rede> [--path <pasta>] [--websocket]
                                      Registra um app com ambiente Docker próprio (só domínio, HTTPS e proxy)
   domain <nome> add|remove <dominio> Domínio extra, ex.: domain talk add talk.connect.lab
+  sub <nome> [list]                  Lista os subdomínios do projeto
+  sub <nome> add <sub> --pasta <pasta> | --redirect <url> | --proxy <url>
+                                     api.<nome>.lab serve uma pasta (relativa ao projeto ou absoluta),
+                                     redireciona para um endereço ou encaminha para um container
+  sub <nome> remove <sub>            Tira o subdomínio (ele volta a abrir o site principal)
   www <nome> on|off                  <nome>.lab redireciona para www.<nome>.lab
   list                               Lista os projetos
   remove <nome>                      Tira o projeto do CodeLab (não apaga arquivos nem banco)
@@ -136,6 +141,38 @@ do {
         printReport(try await service.setExtraDomains(domains, for: project))
         let current = service.projects.first(where: { $0.id == project.id })?.extraDomains ?? []
         print("Domínios extras de \(project.name): \(current.isEmpty ? "nenhum" : current.joined(separator: ", "))")
+
+    case "sub":
+        guard args.count > 1, let project = service.projects.first(where: { $0.name == args[1] }) else {
+            print(usage); exit(1)
+        }
+        var subdomains = project.subdomains ?? []
+        let action = args.count > 2 ? args[2] : "list"
+        switch action {
+        case "list":
+            break
+        case "add":
+            let kinds: [(String, Subdomain.Kind)] = [("--pasta", .folder), ("--folder", .folder), ("--redirect", .redirect), ("--proxy", .proxy)]
+            guard args.count > 3, let match = kinds.first(where: { args.contains($0.0) }),
+                  let target = option(match.0, in: args) else {
+                print(usage); exit(1)
+            }
+            let name = args[3].lowercased()
+            subdomains.removeAll { $0.name == name }
+            subdomains.append(Subdomain(name: name, kind: match.1, target: target))
+            printReport(try await service.setSubdomains(subdomains, for: project))
+        case "remove":
+            guard args.count > 3 else { print(usage); exit(1) }
+            subdomains.removeAll { $0.name == args[3].lowercased() }
+            printReport(try await service.setSubdomains(subdomains, for: project))
+        default:
+            print(usage); exit(1)
+        }
+        let current = service.projects.first(where: { $0.id == project.id }) ?? project
+        if (current.subdomains ?? []).isEmpty { print("\(current.name) não tem subdomínios próprios.") }
+        for subdomain in current.subdomains ?? [] {
+            print("\(current.host(for: subdomain).padding(toLength: 32, withPad: " ", startingAt: 0)) \(subdomain.kind.label.lowercased())  \(subdomain.target)")
+        }
 
     case "www":
         guard args.count > 2, ["on", "off"].contains(args[2]),

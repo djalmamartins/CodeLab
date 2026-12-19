@@ -165,6 +165,56 @@ final class ProjectServiceTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: service.siteFile(for: project).path))
     }
 
+    func testSubdomainFolderRedirectAndProxy() async throws {
+        let (project, _) = try await service.create(NewProjectRequest(name: "loja", parentFolder: root.appendingPathComponent("projects")))
+        _ = try await service.setSubdomains([
+            Subdomain(name: "API", kind: .folder, target: "api/public"),
+            Subdomain(name: "docs", kind: .redirect, target: "https://exemplo.com/docs"),
+            Subdomain(name: "app", kind: .proxy, target: "http://host.docker.internal:5173"),
+        ], for: project)
+        let saved = try XCTUnwrap(service.projects.first)
+        XCTAssertEqual(saved.subdomains?.map(\.name), ["api", "app", "docs"])
+        let apiFolder = project.path + "/api/public"
+        XCTAssertEqual(saved.subdomains?.first?.target, apiFolder)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: apiFolder + "/index.html"), "pasta nova ganha página")
+
+        let conf = try String(contentsOf: service.siteFile(for: saved), encoding: .utf8)
+        XCTAssertTrue(conf.contains("ServerName api.loja.lab\n    DocumentRoot \"\(apiFolder)\""))
+        XCTAssertTrue(conf.contains("SetHandler \"proxy:fcgi://loja:9000\""))
+        XCTAssertTrue(conf.contains("Redirect 302 / \"https://exemplo.com/docs/\""))
+        XCTAssertTrue(conf.contains("ProxyPass / http://host.docker.internal:5173/"))
+        XCTAssertTrue(conf.contains("loja-api-error.log"))
+        // Os subdomínios vêm antes do site principal, que tem o curinga *.loja.lab.
+        let main = try XCTUnwrap(conf.range(of: "ServerName loja.lab"))
+        XCTAssertLessThan(try XCTUnwrap(conf.range(of: "ServerName api.loja.lab")).lowerBound, main.lowerBound)
+
+        _ = try await service.setSubdomains([], for: saved)
+        XCTAssertNil(service.projects.first?.subdomains)
+        XCTAssertFalse(try String(contentsOf: service.siteFile(for: saved), encoding: .utf8).contains("api.loja.lab"))
+    }
+
+    func testSubdomainValidation() async throws {
+        let (project, _) = try await service.create(NewProjectRequest(name: "loja", parentFolder: root.appendingPathComponent("projects")))
+        let bad: [[Subdomain]] = [
+            [Subdomain(name: "www", kind: .redirect, target: "https://x.com")],
+            [Subdomain(name: "a.b", kind: .redirect, target: "https://x.com")],
+            [Subdomain(name: "api", kind: .redirect, target: "javascript:alert(1)")],
+            [Subdomain(name: "api", kind: .redirect, target: "https://x.com/\"$1")],
+            [Subdomain(name: "api", kind: .proxy, target: "http://x/;rm")],
+            [Subdomain(name: "api", kind: .folder, target: "/etc")],
+            [Subdomain(name: "api", kind: .folder, target: "../../fora")],
+            [Subdomain(name: "api", kind: .folder, target: "")],
+            [Subdomain(name: "api", kind: .redirect, target: "https://x.com"), Subdomain(name: "api", kind: .redirect, target: "https://y.com")],
+        ]
+        for list in bad {
+            do {
+                _ = try await service.setSubdomains(list, for: project)
+                XCTFail("deveria recusar \(list)")
+            } catch {}
+        }
+        XCTAssertNil(service.projects.first?.subdomains)
+    }
+
     func testFileBrowserSortsFoldersFirst() throws {
         let dir = root.appendingPathComponent("browse")
         try FileManager.default.createDirectory(at: dir.appendingPathComponent("zeta"), withIntermediateDirectories: true)
@@ -228,6 +278,23 @@ final class DockerAppTests: XCTestCase {
         XCTAssertTrue(conf.contains("RequestHeader set X-Forwarded-Proto \"https\""))
         XCTAssertFalse(conf.contains("DocumentRoot"))
         XCTAssertFalse(conf.contains("proxy:fcgi"))
+    }
+
+    func testDockerAppSubdomains() throws {
+        var app = connect
+        app.subdomains = [Subdomain(name: "api", kind: .proxy, target: "http://connect-api:8080")]
+        let conf = try VirtualHostBuilder.configuration(for: app, hasCertificate: true, httpsPort: 8743)
+        XCTAssertTrue(conf.contains("<VirtualHost *:443>\n    ServerName api.connect.lab"))
+        XCTAssertTrue(conf.contains("ProxyPass / http://connect-api:8080/"))
+        XCTAssertTrue(conf.contains("SSLCertificateFile \"/usr/local/apache2/conf/certs/connect.pem\""))
+        app.subdomains = [Subdomain(name: "api", kind: .folder, target: "/p/api")]
+        XCTAssertThrowsError(try VirtualHostBuilder.configuration(for: app, hasCertificate: true))
+    }
+
+    func testOldRegistryHasNoSubdomains() throws {
+        let json = #"{"id":"7E1D4C2A-1111-4222-8333-944455556666","name":"loja","path":"/x","documentRoot":"","phpVersion":"8.3","createdAt":"2026-12-13T10:00:00Z"}"#
+        let decoder = JSONDecoder(); decoder.dateDecodingStrategy = .iso8601
+        XCTAssertNil(try decoder.decode(Project.self, from: Data(json.utf8)).subdomains)
     }
 
     func testComposeJoinsNetworkWithoutPHPContainer() {
