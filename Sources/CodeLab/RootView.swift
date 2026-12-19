@@ -3,9 +3,11 @@ import SwiftUI
 
 struct RootView: View {
     @Environment(AppModel.self) private var model
+    @Environment(UpdateModel.self) private var updates
 
     var body: some View {
         @Bindable var model = model
+        @Bindable var updates = updates
 
         NavigationSplitView {
             Sidebar()
@@ -51,6 +53,9 @@ struct RootView: View {
         }
         .sheet(isPresented: $model.showingPrepareMac) {
             PrepareMacView()
+        }
+        .sheet(isPresented: $updates.showingSheet) {
+            UpdateSheet()
         }
         .sheet(item: $model.adoptRequest) { request in
             AdoptProjectSheet(folder: request.folder)
@@ -121,9 +126,22 @@ struct ProjectContextMenu: View {
 /// Faixa de vidro no rodapé com o que está acontecendo, erros e avisos.
 private struct StatusBanner: View {
     @Environment(AppModel.self) private var model
+    @Environment(UpdateModel.self) private var updates
 
     var body: some View {
         VStack(spacing: 8) {
+            UpdateBanner()
+            if model.environmentUpdatePending && model.isEnvironmentRunning && model.activity == nil {
+                banner(tint: .blue) {
+                    Image(systemName: "arrow.triangle.2.circlepath").foregroundStyle(.blue)
+                    Text("O CodeLab foi atualizado e mudou a configuração do ambiente. Aplique quando puder; os sites ficam fora do ar por alguns segundos.")
+                    Spacer(minLength: 0)
+                    Button("Aplicar agora") { Task { await model.applyEnvironmentUpdate() } }
+                    Button("Depois", systemImage: "xmark") { model.environmentUpdatePending = false }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.borderless)
+                }
+            }
             if let activity = model.activity {
                 banner {
                     ProgressView().controlSize(.small)
@@ -152,10 +170,17 @@ private struct StatusBanner: View {
             }
         }
         .padding(.horizontal, 20)
-        .padding(.bottom, model.activity == nil && model.errorMessage == nil && model.warnings.isEmpty ? 0 : 16)
+        .padding(.bottom, hasContent ? 16 : 0)
         .animation(.smooth, value: model.activity)
         .animation(.smooth, value: model.errorMessage)
         .animation(.smooth, value: model.warnings)
+        .animation(.smooth, value: updates.available?.tag)
+    }
+
+    private var hasContent: Bool {
+        model.activity != nil || model.errorMessage != nil || !model.warnings.isEmpty
+            || (updates.available != nil && !updates.showingSheet)
+            || (model.environmentUpdatePending && model.isEnvironmentRunning)
     }
 
     private func banner<Content: View>(tint: Color? = nil, @ViewBuilder content: () -> Content) -> some View {

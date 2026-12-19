@@ -47,6 +47,18 @@ assinado ad-hoc e o macOS volta a pedir acesso às pastas a cada versão nova.
 
 Para desenvolver: `swift run CodeLab`.
 
+## Atualizações
+
+O CodeLab procura versões novas nas [releases do GitHub](https://github.com/djalmamartins/CodeLab/releases) ao abrir e a cada 6 horas. Quando há uma, aparece uma faixa no rodapé e o item na barra de menus; "Atualizar" baixa o DMG, confere o SHA-256 publicado e a assinatura (mesmo identificador e mesmo certificado do app instalado), troca o app em Aplicativos e reabre. Também há **CodeLab › Procurar atualizações…** e a opção em Ajustes.
+
+Só releases publicadas viram atualização; commits e PRs não. Para publicar, no Mac, na `main`:
+
+```bash
+./scripts/release.sh 2.1.0 notas.md   # ou sem notas.md: lista os commits desde a última tag
+```
+
+O script troca o número em `Sources/CodeLabCore/Version.swift`, compila, assina com "CodeLab Local", gera o DMG, cria a tag e a release. Trocar o app não derruba os sites; se a versão nova mudar a configuração do Docker, o app avisa e aplica quando você clicar em "Aplicar agora".
+
 ## Primeiro uso
 
 1. Abra o Docker Desktop.

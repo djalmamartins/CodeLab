@@ -27,6 +27,8 @@ final class AppModel {
     /// Ferramentas do Mac (Homebrew, Docker, mkcert, Git).
     var prerequisites = PrerequisiteReport(installed: Set(Prerequisite.allCases), dockerInstalledButStopped: false)
     var showingPrepareMac = false
+    /// A versão nova do app trouxe outra configuração do Docker; aplica quando o ambiente sobe de novo.
+    var environmentUpdatePending = false
 
     var activity: String?
     var errorMessage: String?
@@ -80,11 +82,13 @@ final class AppModel {
 
     func bootstrap() async {
         do {
-            try service.installEnvironment(from: Self.environmentTemplate)
+            environmentUpdatePending = try service.installEnvironment(from: Self.environmentTemplate)
         } catch {
             errorMessage = "Não foi possível preparar o ambiente: \(error.localizedDescription)"
         }
         await refresh()
+        // Com o ambiente parado, a configuração nova entra sozinha no próximo Iniciar.
+        if !isEnvironmentRunning { environmentUpdatePending = false }
         // Primeira abertura (ou Mac novo): mostra o que falta instalar.
         if !prerequisites.isComplete { showingPrepareMac = true }
         // Mantém o status (janela e barra de menus) atualizado mesmo quando o ambiente muda por fora.
@@ -182,6 +186,15 @@ final class AppModel {
             try service.installEnvironment(from: Self.environmentTemplate)
             return try await service.startEnvironment()
         }
+        if errorMessage == nil { environmentUpdatePending = false }
+    }
+
+    /// `up -d` recria só os containers cuja configuração mudou; os outros seguem no ar.
+    func applyEnvironmentUpdate() async {
+        await perform("Aplicando a configuração nova do ambiente…") {
+            try await service.startEnvironment()
+        }
+        if errorMessage == nil { environmentUpdatePending = false }
     }
 
     func stopEnvironment() async {
