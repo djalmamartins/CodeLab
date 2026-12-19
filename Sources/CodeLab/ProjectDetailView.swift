@@ -10,6 +10,10 @@ struct ProjectDetailView: View {
     @State private var confirmingRemoval = false
     @State private var editingDomains = false
     @State private var domainsDraft = ""
+    @State private var editingSubdomains = false
+    @State private var found: [SubdomainDiscovery.Suggestion] = []
+
+    private var taken: [SubdomainDiscovery.Taken] { SubdomainDiscovery.taken(for: project, in: model.projects) }
     @State private var git: GitInfo?
 
     enum Tab: String, CaseIterable, Identifiable {
@@ -50,6 +54,7 @@ struct ProjectDetailView: View {
             }
         }
         .task(id: project.path) { git = await GitInfo.read(folder: project.folderURL) }
+        .task(id: project) { found = SubdomainDiscovery.suggestions(for: project, in: model.projects) }
         .navigationTitle(project.name)
         .navigationSubtitle(project.domain)
         .onChange(of: phpVersion) { _, newValue in
@@ -58,6 +63,7 @@ struct ProjectDetailView: View {
             updated.phpVersion = newValue
             Task { await model.update(updated) }
         }
+        .sheet(isPresented: $editingSubdomains) { SubdomainsSheet(project: project) }
         .confirmationDialog("Remover \(project.name) do CodeLab?", isPresented: $confirmingRemoval) {
             Button("Remover", role: .destructive) { Task { await model.remove(project) } }
         } message: {
@@ -222,6 +228,46 @@ struct ProjectDetailView: View {
                     .textSelection(.enabled)
                 } else {
                     Text("A pasta não é um repositório Git").foregroundStyle(.secondary)
+                }
+            }
+            GridRow {
+                Text("Subdomínios").foregroundStyle(.secondary)
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    if let subdomains = project.subdomains, !subdomains.isEmpty {
+                        VStack(alignment: .leading, spacing: 2) {
+                            ForEach(subdomains) { subdomain in
+                                HStack(spacing: 6) {
+                                    let address = Project.address(host: project.host(for: subdomain), secure: model.hasCertificate(project),
+                                                                  httpPort: model.settings.httpPort, httpsPort: model.settings.httpsPort)
+                                    if let url = URL(string: address) {
+                                        Link(project.host(for: subdomain), destination: url)
+                                    }
+                                    Text("→ \(subdomain.kind.label.lowercased()) \(subdomain.target)")
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                        .truncationMode(.middle)
+                                        .textSelection(.enabled)
+                                }
+                            }
+                        }
+                    } else if taken.isEmpty {
+                        Text("Nenhum")
+                    }
+                    if !taken.isEmpty {
+                        VStack(alignment: .leading, spacing: 2) {
+                            ForEach(taken) { item in
+                                Text("\(item.host) → projeto \(item.owner)").foregroundStyle(.secondary).textSelection(.enabled)
+                            }
+                        }
+                    }
+                    if !found.isEmpty {
+                        Text("\(found.count) \(found.count == 1 ? "pasta encontrada" : "pastas encontradas"): \(found.map(\.name).joined(separator: ", "))")
+                            .foregroundStyle(.orange)
+                            .help("Clique em Editar… para transformar em subdomínio")
+                    }
+                    Button("Editar…") { editingSubdomains = true }
+                        .controlSize(.small)
+                        .disabled(model.activity != nil)
                 }
             }
             GridRow {

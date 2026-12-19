@@ -177,3 +177,175 @@ private struct SheetButtons: View {
         .padding(20)
     }
 }
+
+/// Subdomínios do projeto: cada um serve uma pasta, redireciona para um endereço ou encaminha para um container.
+struct SubdomainsSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let project: Project
+
+    private struct Row: Identifiable {
+        let id = UUID()
+        var name: String
+        var kind: Subdomain.Kind
+        var target: String
+    }
+
+    @State private var rows: [Row]
+    @State private var suggestions: [SubdomainDiscovery.Suggestion] = []
+    @State private var taken: [SubdomainDiscovery.Taken] = []
+
+    /// Sugestões que ainda não estão na lista sendo editada.
+    private var pendingSuggestions: [SubdomainDiscovery.Suggestion] {
+        suggestions.filter { suggestion in !rows.contains { $0.name == suggestion.name || $0.target == suggestion.folder } }
+    }
+
+    init(project: Project) {
+        self.project = project
+        let prefix = project.path.hasSuffix("/") ? project.path : project.path + "/"
+        _rows = State(initialValue: (project.subdomains ?? []).map { subdomain in
+            // Pastas dentro do projeto aparecem relativas (api/public), que é como a gente pensa nelas.
+            let target = subdomain.kind == .folder && subdomain.target.hasPrefix(prefix)
+                ? String(subdomain.target.dropFirst(prefix.count)) : subdomain.target
+            return Row(name: subdomain.name, kind: subdomain.kind, target: target)
+        })
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Form {
+                Section {
+                    if rows.isEmpty {
+                        Text("Nenhum subdomínio. Todos os endereços *.\(project.domain) abrem o site principal.")
+                            .foregroundStyle(.secondary)
+                    }
+                    ForEach($rows) { $row in
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack(spacing: 6) {
+                                TextField("Subdomínio", text: $row.name, prompt: Text("api"))
+                                    .labelsHidden()
+                                    .frame(width: 120)
+                                Text(".\(project.domain)").foregroundStyle(.secondary)
+                                Spacer()
+                                Picker("Destino", selection: $row.kind) {
+                                    ForEach(Subdomain.Kind.allCases) { kind in
+                                        Text(kind.label).tag(kind).disabled(kind == .folder && project.isDockerApp)
+                                    }
+                                }
+                                .pickerStyle(.segmented)
+                                .labelsHidden()
+                                .fixedSize()
+                                Button("Remover", systemImage: "minus.circle.fill") {
+                                    rows.removeAll { $0.id == row.id }
+                                }
+                                .labelStyle(.iconOnly)
+                                .buttonStyle(.borderless)
+                                .foregroundStyle(.secondary)
+                            }
+                            HStack(spacing: 6) {
+                                TextField(row.kind.label, text: $row.target, prompt: Text(row.kind.placeholder))
+                                    .labelsHidden()
+                                if row.kind == .folder {
+                                    Button("Escolher…") {
+                                        if let path = chooseFolder(current: row.target) { row.target = path }
+                                    }
+                                }
+                            }
+                            Text(hint(for: row.kind))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .padding(.vertical, 4)
+                    }
+                } header: {
+                    Text("Subdomínios de \(project.domain)")
+                } footer: {
+                    Button("Adicionar subdomínio", systemImage: "plus") {
+                        rows.append(Row(name: "", kind: project.isDockerApp ? .proxy : .folder, target: ""))
+                    }
+                    .buttonStyle(.borderless)
+                }
+
+                if !pendingSuggestions.isEmpty {
+                    Section {
+                        ForEach(pendingSuggestions) { suggestion in
+                            HStack {
+                                Label {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text("\(suggestion.name).\(project.domain)")
+                                        Text("\(suggestion.folder)  ·  \(suggestion.reason)")
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                } icon: {
+                                    Image(systemName: suggestion.isGitRepository ? "arrow.triangle.branch" : "folder")
+                                }
+                                Spacer()
+                                Button("Adicionar") { add(suggestion) }
+                            }
+                        }
+                    } header: {
+                        Text("Encontrados na pasta do projeto")
+                    } footer: {
+                        HStack {
+                            Text("Adicione e clique em Salvar para ativar.").foregroundStyle(.secondary)
+                            Spacer()
+                            Button("Adicionar todos") { pendingSuggestions.forEach(add) }
+                                .buttonStyle(.borderless)
+                        }
+                    }
+                }
+
+                if !taken.isEmpty {
+                    Section("Atendidos por outros projetos") {
+                        ForEach(taken) { item in
+                            LabeledContent(item.host) {
+                                Text("projeto \(item.owner)").foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+            }
+            .formStyle(.grouped)
+            .task(id: project) {
+                suggestions = SubdomainDiscovery.suggestions(for: project, in: model.projects)
+                taken = SubdomainDiscovery.taken(for: project, in: model.projects)
+            }
+
+            SheetButtons(confirmTitle: "Salvar", canConfirm: model.activity == nil) {
+                let subdomains = rows.map { Subdomain(name: $0.name, kind: $0.kind, target: $0.target) }
+                if await model.setSubdomains(subdomains, for: project) { dismiss() }
+            }
+        }
+        .frame(width: 600, height: 540)
+    }
+
+    private func add(_ suggestion: SubdomainDiscovery.Suggestion) {
+        rows.append(Row(name: suggestion.name, kind: .folder, target: suggestion.folder))
+    }
+
+    private func hint(for kind: Subdomain.Kind) -> String {
+        switch kind {
+        case .folder:
+            return "Caminho relativo à pasta do projeto ou absoluto, dentro de \(model.settings.projectsRoot). Usa o PHP \(project.phpVersion.rawValue) do projeto. Se a pasta não existir, o CodeLab cria."
+        case .redirect:
+            return "O navegador vai para esse endereço, mantendo o caminho: /contato vira …/contato."
+        case .proxy:
+            return "O Apache busca a resposta nesse endereço e devolve com o domínio .lab, inclusive WebSocket. Para algo rodando no Mac use host.docker.internal; para um container, o nome dele."
+        }
+    }
+
+    private func chooseFolder(current: String) -> String? {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.directoryURL = URL(fileURLWithPath: current.isEmpty ? project.path : project.resolveFolder(current), isDirectory: true)
+        panel.prompt = "Escolher"
+        panel.message = "Pasta que o subdomínio vai servir. Precisa estar dentro de \(model.settings.projectsRoot)."
+        guard panel.runModal() == .OK, let url = panel.url else { return nil }
+        let prefix = project.path.hasSuffix("/") ? project.path : project.path + "/"
+        return url.path.hasPrefix(prefix) ? String(url.path.dropFirst(prefix.count)) : url.path
+    }
+}

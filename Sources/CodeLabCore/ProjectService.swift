@@ -329,13 +329,76 @@ public final class ProjectService: @unchecked Sendable {
         let cleaned = Array(Set(domains.map { $0.trimmingCharacters(in: .whitespaces).lowercased() }.filter { !$0.isEmpty })).sorted()
         for host in cleaned {
             try ExtraDomain.validate(host)
-            if let owner = projects.first(where: { $0.id != project.id && ($0.domain == host || $0.aliases.contains(host)) }) {
+            if let owner = projects.first(where: { $0.id != project.id && ($0.domain == host || $0.aliases.contains(host) || $0.subdomainHosts.contains(host)) }) {
                 throw CodeLabError.invalidProjectName("\(host) já é do projeto \(owner.name).")
             }
         }
         var updated = project
         updated.extraDomains = cleaned.isEmpty ? nil : cleaned
         return try await update(updated)
+    }
+
+    /// Troca os subdomínios de um projeto (api.<nome>.lab → pasta, redirecionamento ou proxy) e reaplica.
+    /// Pastas podem vir relativas à pasta do projeto; precisam estar dentro da pasta raiz, que é o que o Docker enxerga.
+    /// Uma pasta que ainda não existe é criada, com uma página simples para não dar 403.
+    public func setSubdomains(_ subdomains: [Subdomain], for project: Project) async throws -> ApplyReport {
+        var cleaned: [Subdomain] = []
+        var foldersToCreate: [URL] = []
+        for raw in subdomains {
+            var subdomain = raw
+            subdomain.name = raw.name.trimmingCharacters(in: .whitespaces).lowercased()
+            subdomain.target = raw.target.trimmingCharacters(in: .whitespaces)
+            try Subdomain.validate(name: subdomain.name)
+            guard !cleaned.contains(where: { $0.name == subdomain.name }) else {
+                throw CodeLabError.invalidProjectName("\(project.host(for: subdomain)) aparece duas vezes.")
+            }
+            let host = project.host(for: subdomain)
+            if let owner = projects.first(where: { $0.id != project.id && ($0.extraDomains ?? []).contains(host) }) {
+                throw CodeLabError.invalidProjectName("\(host) já é um domínio extra do projeto \(owner.name).")
+            }
+            switch subdomain.kind {
+            case .folder:
+                guard !project.isDockerApp else {
+                    throw CodeLabError.commandFailed("\(project.name) tem ambiente Docker próprio, sem PHP do CodeLab. Para \(host), use Encaminhar para um container.")
+                }
+                guard !subdomain.target.isEmpty else { throw CodeLabError.commandFailed("Escolha a pasta de \(host).") }
+                subdomain.target = project.resolveFolder(subdomain.target)
+                try VirtualHostBuilder.validate(path: subdomain.target)
+                let folder = URL(fileURLWithPath: subdomain.target, isDirectory: true)
+                try checkInsideProjectsRoot(folder)
+                if !FileManager.default.fileExists(atPath: folder.path) { foldersToCreate.append(folder) }
+            case .redirect:
+                try Subdomain.validate(redirect: subdomain.target)
+            case .proxy:
+                try VirtualHostBuilder.validate(upstream: subdomain.target)
+            }
+            cleaned.append(subdomain)
+        }
+        for folder in foldersToCreate {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let host = cleaned.first { $0.target == folder.path }.map(project.host(for:)) ?? project.domain
+            try? Self.subdomainPlaceholder(host: host, folder: folder.path)
+                .write(to: folder.appendingPathComponent("index.html"), atomically: true, encoding: .utf8)
+        }
+        var updated = project
+        updated.subdomains = cleaned.isEmpty ? nil : cleaned.sorted { $0.name < $1.name }
+        return try await update(updated)
+    }
+
+    static func subdomainPlaceholder(host: String, folder: String) -> String {
+        let escape = { (text: String) in
+            text.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;")
+        }
+        return """
+        <!doctype html>
+        <html lang="pt-BR">
+        <head><meta charset="utf-8"><title>\(host)</title>
+        <style>body{font:16px -apple-system,system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;background:#f5f5f7;color:#1d1d1f}p{color:#6e6e73}</style>
+        </head>
+        <body><main style="text-align:center"><h1>\(host)</h1><p>\(escape(folder))</p><p>Página criada pelo CodeLab. Pode apagar.</p></main></body>
+        </html>
+
+        """
     }
 
     // MARK: - Interno

@@ -290,6 +290,14 @@ final class AppModel {
         }
     }
 
+    /// Devolve true quando deu certo, para a folha poder fechar.
+    func setSubdomains(_ subdomains: [Subdomain], for project: Project) async -> Bool {
+        await perform("Aplicando subdomínios de \(project.name)…") {
+            try await service.setSubdomains(subdomains, for: project)
+        }
+        return errorMessage == nil
+    }
+
     func remove(_ project: Project) async {
         await perform("Removendo \(project.name) do CodeLab…") {
             let report = try await service.remove(project)

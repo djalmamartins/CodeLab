@@ -19,6 +19,9 @@ public enum VirtualHostBuilder {
         } else {
             try validate(path: project.documentRootPath)
         }
+        let subdomains = try (project.subdomains ?? []).map {
+            try subdomainHosts(for: project, $0, hasCertificate: hasCertificate, httpsPort: httpsPort)
+        }.joined()
         func wwwRedirect(_ scheme: String) -> String {
             guard project.preferWWW == true else { return "" }
             let escaped = project.name.replacingOccurrences(of: "-", with: "\\-")
@@ -35,7 +38,7 @@ public enum VirtualHostBuilder {
         """
         let site = project.upstream == nil
             ? siteBody(for: project)
-            : proxyBody(for: project, secure: false, port: httpsPort)
+            : proxyBody(to: project.upstream ?? "", websocket: project.websocket == true, log: project.name, secure: false, port: httpsPort)
         // Repassa a saída do PHP assim que ela chega, para SSE e respostas em streaming (ex.: /events do Talk).
         let worker = project.upstream == nil ? """
         <Proxy "fcgi://\(project.name):9000">
@@ -47,7 +50,7 @@ public enum VirtualHostBuilder {
         guard hasCertificate else {
             return """
             # Gerado pelo CodeLab para \(project.name). Alterações manuais serão sobrescritas.
-            \(worker)<VirtualHost *:80>
+            \(worker)\(subdomains)<VirtualHost *:80>
             \(names)
             \(wwwRedirect("http"))\(site)
             </VirtualHost>
@@ -57,7 +60,7 @@ public enum VirtualHostBuilder {
 
         return """
         # Gerado pelo CodeLab para \(project.name). Alterações manuais serão sobrescritas.
-        \(worker)<VirtualHost *:80>
+        \(worker)\(subdomains)<VirtualHost *:80>
         \(names)
             RewriteEngine On
             RewriteCond %{HTTP_HOST} ^([^:]+)
@@ -69,7 +72,7 @@ public enum VirtualHostBuilder {
             SSLEngine on
             SSLCertificateFile "\(containerCertsDirectory)/\(project.name).pem"
             SSLCertificateKeyFile "\(containerCertsDirectory)/\(project.name)-key.pem"
-        \(wwwRedirect("https"))\(project.upstream == nil ? site : proxyBody(for: project, secure: true, port: httpsPort))
+        \(wwwRedirect("https"))\(project.upstream == nil ? site : proxyBody(to: project.upstream ?? "", websocket: project.websocket == true, log: project.name, secure: true, port: httpsPort))
         </VirtualHost>
 
         """
@@ -81,18 +84,66 @@ public enum VirtualHostBuilder {
         }
     }
 
-    /// Encaminha tudo para o container do projeto, como o nginx do lab fazia.
-    private static func proxyBody(for project: Project, secure: Bool, port: Int) -> String {
-        let upstream = project.upstream ?? ""
+    /// Os subdomínios vêm antes do site principal: o Apache usa o primeiro vhost que casa com o nome,
+    /// e o principal tem o curinga *.<nome>.lab. Com HTTPS, o vhost da porta 80 do principal já
+    /// redireciona qualquer subdomínio para https, então aqui só entra o da 443.
+    private static func subdomainHosts(for project: Project, _ subdomain: Subdomain, hasCertificate: Bool, httpsPort: Int) throws -> String {
+        try Subdomain.validate(name: subdomain.name)
+        let host = project.host(for: subdomain)
+        let log = "\(project.name)-\(subdomain.name)"
+        func body(secure: Bool) throws -> String {
+            switch subdomain.kind {
+            case .folder:
+                guard !project.isDockerApp else {
+                    throw CodeLabError.commandFailed("\(host): \(project.name) tem ambiente Docker próprio, sem PHP do CodeLab. Use Encaminhar para um container.")
+                }
+                try validate(path: subdomain.target)
+                return folderBody(root: subdomain.target, container: project.name, log: log)
+            case .redirect:
+                try Subdomain.validate(redirect: subdomain.target)
+                let target = subdomain.target.hasSuffix("/") ? subdomain.target : subdomain.target + "/"
+                return """
+                    Redirect 302 / "\(target)"
+                    ErrorLog "\(containerLogsDirectory)/\(log)-error.log"
+                """
+            case .proxy:
+                try validate(upstream: subdomain.target)
+                return proxyBody(to: subdomain.target, websocket: true, log: log, secure: secure, port: httpsPort)
+            }
+        }
+        let content = try body(secure: hasCertificate)
+        guard hasCertificate else {
+            return """
+            <VirtualHost *:80>
+                ServerName \(host)
+            \(content)
+            </VirtualHost>
+
+            """
+        }
+        return """
+        <VirtualHost *:443>
+            ServerName \(host)
+            SSLEngine on
+            SSLCertificateFile "\(containerCertsDirectory)/\(project.name).pem"
+            SSLCertificateKeyFile "\(containerCertsDirectory)/\(project.name)-key.pem"
+        \(content)
+        </VirtualHost>
+
+        """
+    }
+
+    /// Encaminha tudo para um container, como o nginx do lab fazia.
+    private static func proxyBody(to upstream: String, websocket: Bool, log: String, secure: Bool, port: Int) -> String {
         let ws = upstream.replacingOccurrences(of: "http://", with: "ws://").replacingOccurrences(of: "https://", with: "wss://")
         var lines = [
-            "    ProxyPreserveHost On",
+            upstream.hasPrefix("https://") ? "    SSLProxyEngine on\n    ProxyPreserveHost Off" : "    ProxyPreserveHost On",
             "    ProxyTimeout 300",
             "    LimitRequestBody 167772160",
             "    RequestHeader set X-Forwarded-Proto \"\(secure ? "https" : "http")\"",
             "    RequestHeader set X-Forwarded-Port \"\(port)\"",
         ]
-        if project.websocket == true {
+        if websocket {
             lines += [
                 "    RewriteEngine On",
                 "    RewriteCond %{HTTP:Upgrade} =websocket [NC]",
@@ -102,15 +153,18 @@ public enum VirtualHostBuilder {
         lines += [
             "    ProxyPass / \(upstream)/",
             "    ProxyPassReverse / \(upstream)/",
-            "    ErrorLog \"\(containerLogsDirectory)/\(project.name)-error.log\"",
-            "    CustomLog \"\(containerLogsDirectory)/\(project.name)-access.log\" combined",
+            "    ErrorLog \"\(containerLogsDirectory)/\(log)-error.log\"",
+            "    CustomLog \"\(containerLogsDirectory)/\(log)-access.log\" combined",
         ]
         return lines.joined(separator: "\n")
     }
 
     private static func siteBody(for project: Project) -> String {
-        let root = project.documentRootPath
-        return """
+        folderBody(root: project.documentRootPath, container: project.name, log: project.name)
+    }
+
+    private static func folderBody(root: String, container: String, log: String) -> String {
+        """
             DocumentRoot "\(root)"
             <Directory "\(root)">
                 Options FollowSymLinks
@@ -119,10 +173,10 @@ public enum VirtualHostBuilder {
                 DirectoryIndex index.php index.html index.htm
             </Directory>
             <FilesMatch "\\.php$">
-                SetHandler "proxy:fcgi://\(project.name):9000"
+                SetHandler "proxy:fcgi://\(container):9000"
             </FilesMatch>
-            ErrorLog "\(containerLogsDirectory)/\(project.name)-error.log"
-            CustomLog "\(containerLogsDirectory)/\(project.name)-access.log" combined
+            ErrorLog "\(containerLogsDirectory)/\(log)-error.log"
+            CustomLog "\(containerLogsDirectory)/\(log)-access.log" combined
         """
     }
 

@@ -51,6 +51,9 @@ public struct Project: Codable, Identifiable, Hashable, Sendable {
     public var extraDomains: [String]?
     /// <nome>.lab redireciona para www.<nome>.lab (apps que só respondem no www, como o Realizze).
     public var preferWWW: Bool?
+    /// Subdomínios com destino próprio, ex.: api.<nome>.lab servindo outra pasta.
+    /// Os que não estão aqui continuam caindo no site principal (o curinga *.<nome>.lab).
+    public var subdomains: [Subdomain]?
 
     public var isDockerApp: Bool { upstream != nil }
 
@@ -88,6 +91,16 @@ public struct Project: Codable, Identifiable, Hashable, Sendable {
     public var hasPriority: Bool { !(extraDomains ?? []).isEmpty }
     public var folderURL: URL { URL(fileURLWithPath: path, isDirectory: true) }
 
+    public func host(for subdomain: Subdomain) -> String { "\(subdomain.name).\(domain)" }
+    public var subdomainHosts: [String] { (subdomains ?? []).map(host(for:)) }
+
+    /// Caminho absoluto: aceita caminho relativo à pasta do projeto (ex.: api/public).
+    public func resolveFolder(_ value: String) -> String {
+        let trimmed = value.trimmingCharacters(in: .whitespaces)
+        let absolute = trimmed.hasPrefix("/") ? trimmed : (path as NSString).appendingPathComponent(trimmed)
+        return URL(fileURLWithPath: absolute).standardizedFileURL.path
+    }
+
     public var documentRootPath: String {
         documentRoot.isEmpty ? path : (path as NSString).appendingPathComponent(documentRoot)
     }
@@ -101,6 +114,67 @@ public struct Project: Codable, Identifiable, Hashable, Sendable {
         let port = secure ? httpsPort : httpPort
         let isDefault = secure ? port == 443 : port == 80
         return "\(secure ? "https" : "http")://\(host)\(isDefault ? "" : ":\(port)")"
+    }
+}
+
+/// Um subdomínio do projeto e para onde ele vai.
+public struct Subdomain: Codable, Hashable, Identifiable, Sendable {
+    public enum Kind: String, Codable, CaseIterable, Identifiable, Sendable {
+        /// Serve uma pasta, com o PHP do projeto.
+        case folder
+        /// Manda o navegador para outro endereço (302).
+        case redirect
+        /// Encaminha por trás (proxy) para um container ou serviço, ex.: http://host.docker.internal:5173
+        case proxy
+
+        public var id: String { rawValue }
+        public var label: String {
+            switch self {
+            case .folder: return "Pasta"
+            case .redirect: return "Redirecionar"
+            case .proxy: return "Encaminhar"
+            }
+        }
+        public var placeholder: String {
+            switch self {
+            case .folder: return "api/public"
+            case .redirect: return "https://exemplo.com"
+            case .proxy: return "http://host.docker.internal:5173"
+            }
+        }
+    }
+
+    /// Só a primeira parte: "api" vira api.<projeto>.lab
+    public var name: String
+    public var kind: Kind
+    /// Caminho absoluto da pasta (kind folder) ou endereço (redirect e proxy).
+    public var target: String
+
+    public var id: String { name }
+
+    public init(name: String, kind: Kind, target: String) {
+        self.name = name
+        self.kind = kind
+        self.target = target
+    }
+
+    public static let reservedNames: Set<String> = ["www"]
+
+    public static func validate(name: String) throws {
+        guard name.count <= 63, name.range(of: #"^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"#, options: .regularExpression) != nil else {
+            throw CodeLabError.invalidProjectName("\(name.isEmpty ? "O subdomínio" : name) não serve como subdomínio. Use letras minúsculas, números e hífens, como api ou admin.")
+        }
+        guard !reservedNames.contains(name) else {
+            throw CodeLabError.invalidProjectName("www já é do site principal. Escolha outro nome.")
+        }
+    }
+
+    /// Endereço de redirecionamento: http(s), sem espaços, aspas nem $ (que o Apache interpretaria).
+    public static func validate(redirect url: String) throws {
+        let pattern = #"^https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?(/[A-Za-z0-9._~%!&'()*+,;=:@/-]*)?$"#
+        guard url.range(of: pattern, options: .regularExpression) != nil else {
+            throw CodeLabError.commandFailed("Endereço inválido: \(url). Use algo como https://exemplo.com/caminho")
+        }
     }
 }
 
