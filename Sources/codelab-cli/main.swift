@@ -174,6 +174,16 @@ do {
         for subdomain in current.subdomains ?? [] {
             print("\(current.host(for: subdomain).padding(toLength: 32, withPad: " ", startingAt: 0)) \(subdomain.kind.label.lowercased())  \(subdomain.target)")
         }
+        for item in SubdomainDiscovery.taken(for: current, in: service.projects) {
+            print("\(item.host.padding(toLength: 32, withPad: " ", startingAt: 0)) projeto \(item.owner)")
+        }
+        let found = SubdomainDiscovery.suggestions(for: current, in: service.projects)
+        if !found.isEmpty {
+            print("\nEncontrados na pasta (ative com: codelab-cli sub \(current.name) add <sub> --pasta <pasta>):")
+            for suggestion in found {
+                print("  \("\(suggestion.name).\(current.domain)".padding(toLength: 30, withPad: " ", startingAt: 0)) \(suggestion.folder)  (\(suggestion.reason))")
+            }
+        }
 
     case "www":
         guard args.count > 2, ["on", "off"].contains(args[2]),

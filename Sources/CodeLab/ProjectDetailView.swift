@@ -11,6 +11,9 @@ struct ProjectDetailView: View {
     @State private var editingDomains = false
     @State private var domainsDraft = ""
     @State private var editingSubdomains = false
+    @State private var found: [SubdomainDiscovery.Suggestion] = []
+
+    private var taken: [SubdomainDiscovery.Taken] { SubdomainDiscovery.taken(for: project, in: model.projects) }
     @State private var git: GitInfo?
 
     enum Tab: String, CaseIterable, Identifiable {
@@ -51,6 +54,7 @@ struct ProjectDetailView: View {
             }
         }
         .task(id: project.path) { git = await GitInfo.read(folder: project.folderURL) }
+        .task(id: project) { found = SubdomainDiscovery.suggestions(for: project, in: model.projects) }
         .navigationTitle(project.name)
         .navigationSubtitle(project.domain)
         .onChange(of: phpVersion) { _, newValue in
@@ -246,8 +250,20 @@ struct ProjectDetailView: View {
                                 }
                             }
                         }
-                    } else {
+                    } else if taken.isEmpty {
                         Text("Nenhum")
+                    }
+                    if !taken.isEmpty {
+                        VStack(alignment: .leading, spacing: 2) {
+                            ForEach(taken) { item in
+                                Text("\(item.host) → projeto \(item.owner)").foregroundStyle(.secondary).textSelection(.enabled)
+                            }
+                        }
+                    }
+                    if !found.isEmpty {
+                        Text("\(found.count) \(found.count == 1 ? "pasta encontrada" : "pastas encontradas"): \(found.map(\.name).joined(separator: ", "))")
+                            .foregroundStyle(.orange)
+                            .help("Clique em Editar… para transformar em subdomínio")
                     }
                     Button("Editar…") { editingSubdomains = true }
                         .controlSize(.small)

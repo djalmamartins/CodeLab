@@ -193,6 +193,33 @@ final class ProjectServiceTests: XCTestCase {
         XCTAssertFalse(try String(contentsOf: service.siteFile(for: saved), encoding: .utf8).contains("api.loja.lab"))
     }
 
+    func testDiscoversExistingSubdomains() async throws {
+        let (project, _) = try await service.create(NewProjectRequest(name: "loja", parentFolder: root.appendingPathComponent("projects")))
+        let fm = FileManager.default
+        let base = URL(fileURLWithPath: project.path)
+        try fm.createDirectory(at: base.appendingPathComponent("api/.git"), withIntermediateDirectories: true)
+        try fm.createDirectory(at: base.appendingPathComponent("Admin/public"), withIntermediateDirectories: true)
+        try "<?php".write(to: base.appendingPathComponent("Admin/public/index.php"), atomically: true, encoding: .utf8)
+        try fm.createDirectory(at: base.appendingPathComponent("vendor/x"), withIntermediateDirectories: true)
+        try fm.createDirectory(at: base.appendingPathComponent("vazia"), withIntermediateDirectories: true)
+        try fm.createDirectory(at: base.appendingPathComponent("blog"), withIntermediateDirectories: true)
+        try "<html>".write(to: base.appendingPathComponent("blog/index.html"), atomically: true, encoding: .utf8)
+
+        let found = SubdomainDiscovery.suggestions(for: project, in: service.projects)
+        XCTAssertEqual(found.map(\.name), ["admin", "api", "blog"])
+        XCTAssertEqual(found.first?.folder, "Admin/public")
+        XCTAssertTrue(found[1].isGitRepository)
+
+        // O que já virou subdomínio sai das sugestões.
+        _ = try await service.setSubdomains([found[1].subdomain], for: project)
+        let saved = try XCTUnwrap(service.projects.first { $0.name == "loja" })
+        XCTAssertEqual(SubdomainDiscovery.suggestions(for: saved, in: service.projects).map(\.name), ["admin", "blog"])
+
+        // Domínio extra de outro projeto aparece como já atendido.
+        let talk = Project(name: "talk", path: "/x", documentRoot: "", extraDomains: ["talk.loja.lab", "talk.outro.lab"])
+        XCTAssertEqual(SubdomainDiscovery.taken(for: saved, in: service.projects + [talk]), [.init(host: "talk.loja.lab", owner: "talk")])
+    }
+
     func testSubdomainValidation() async throws {
         let (project, _) = try await service.create(NewProjectRequest(name: "loja", parentFolder: root.appendingPathComponent("projects")))
         let bad: [[Subdomain]] = [

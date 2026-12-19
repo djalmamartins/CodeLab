@@ -192,6 +192,13 @@ struct SubdomainsSheet: View {
     }
 
     @State private var rows: [Row]
+    @State private var suggestions: [SubdomainDiscovery.Suggestion] = []
+    @State private var taken: [SubdomainDiscovery.Taken] = []
+
+    /// Sugestões que ainda não estão na lista sendo editada.
+    private var pendingSuggestions: [SubdomainDiscovery.Suggestion] {
+        suggestions.filter { suggestion in !rows.contains { $0.name == suggestion.name || $0.target == suggestion.folder } }
+    }
 
     init(project: Project) {
         self.project = project
@@ -259,15 +266,63 @@ struct SubdomainsSheet: View {
                     }
                     .buttonStyle(.borderless)
                 }
+
+                if !pendingSuggestions.isEmpty {
+                    Section {
+                        ForEach(pendingSuggestions) { suggestion in
+                            HStack {
+                                Label {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text("\(suggestion.name).\(project.domain)")
+                                        Text("\(suggestion.folder)  ·  \(suggestion.reason)")
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                } icon: {
+                                    Image(systemName: suggestion.isGitRepository ? "arrow.triangle.branch" : "folder")
+                                }
+                                Spacer()
+                                Button("Adicionar") { add(suggestion) }
+                            }
+                        }
+                    } header: {
+                        Text("Encontrados na pasta do projeto")
+                    } footer: {
+                        HStack {
+                            Text("Adicione e clique em Salvar para ativar.").foregroundStyle(.secondary)
+                            Spacer()
+                            Button("Adicionar todos") { pendingSuggestions.forEach(add) }
+                                .buttonStyle(.borderless)
+                        }
+                    }
+                }
+
+                if !taken.isEmpty {
+                    Section("Atendidos por outros projetos") {
+                        ForEach(taken) { item in
+                            LabeledContent(item.host) {
+                                Text("projeto \(item.owner)").foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
             }
             .formStyle(.grouped)
+            .task(id: project) {
+                suggestions = SubdomainDiscovery.suggestions(for: project, in: model.projects)
+                taken = SubdomainDiscovery.taken(for: project, in: model.projects)
+            }
 
             SheetButtons(confirmTitle: "Salvar", canConfirm: model.activity == nil) {
                 let subdomains = rows.map { Subdomain(name: $0.name, kind: $0.kind, target: $0.target) }
                 if await model.setSubdomains(subdomains, for: project) { dismiss() }
             }
         }
-        .frame(width: 600, height: 460)
+        .frame(width: 600, height: 540)
+    }
+
+    private func add(_ suggestion: SubdomainDiscovery.Suggestion) {
+        rows.append(Row(name: suggestion.name, kind: .folder, target: suggestion.folder))
     }
 
     private func hint(for kind: Subdomain.Kind) -> String {
