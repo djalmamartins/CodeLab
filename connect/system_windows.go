@@ -695,8 +695,9 @@ func autoUpdate(ctx context.Context, updated chan<- struct{}) {
 		return
 	}
 	exe, err := os.Executable()
-	if err != nil || !sameFile(exe, installedExe()) {
-		return // só a cópia instalada em Arquivos de Programas se atualiza
+	if err != nil || !strings.EqualFold(filepath.Clean(exe), filepath.Clean(installedExe())) {
+		lastUpdate.set("", fmt.Errorf("só a cópia instalada em %s se atualiza (esta é %s)", installDir(), exe))
+		return
 	}
 	wait := updateFirstCheck
 	for {
@@ -707,7 +708,13 @@ func autoUpdate(ctx context.Context, updated chan<- struct{}) {
 		case <-checkUpdateNow:
 		}
 		wait = updateEvery
-		if err := updateOnce(ctx); err == nil {
+		latest, err := updateOnce(ctx)
+		if errors.Is(err, errNoUpdate) {
+			lastUpdate.set(Version, nil)
+			continue
+		}
+		lastUpdate.set(latest, err)
+		if err == nil {
 			close(updated)
 			return
 		}
@@ -716,19 +723,19 @@ func autoUpdate(ctx context.Context, updated chan<- struct{}) {
 
 var errNoUpdate = errors.New("sem versão nova")
 
-func updateOnce(ctx context.Context) error {
+func updateOnce(ctx context.Context) (string, error) {
 	check, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	u, err := core.CheckUpdate(check, updateHTTP, core.ReleasesURL, Version, runtime.GOARCH)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if u == nil {
-		return errNoUpdate
+		return "", errNoUpdate
 	}
 	download := filepath.Join(dataDir(), "update.exe")
 	if err := core.DownloadUpdate(ctx, updateHTTP, u, download); err != nil {
-		return err
+		return u.Version, err
 	}
 	defer os.Remove(download)
 	// Um .exe em uso não pode ser apagado, mas pode ser renomeado: o atual vira .old e o novo
@@ -737,14 +744,14 @@ func updateOnce(ctx context.Context) error {
 	old := target + ".old"
 	_ = os.Remove(old)
 	if err := os.Rename(target, old); err != nil {
-		return err
+		return u.Version, err
 	}
 	if err := copyFile(download, target); err != nil {
 		_ = os.Remove(target)
 		_ = os.Rename(old, target)
-		return err
+		return u.Version, err
 	}
-	return nil
+	return u.Version, nil
 }
 
 // afterUpdate roda quando o serviço liga: tira o .exe antigo (se nada mais o usa), atualiza a

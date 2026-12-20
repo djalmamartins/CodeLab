@@ -165,7 +165,13 @@ function render(state) {
       available.replaceChildren(el("p", { class: "note" }, st.paired ? "Nenhum outro CodeLab novo na rede." : "Procurando… Se demorar, confira se este computador está na mesma rede (Wi-Fi ou cabo) que o Mac."));
     }
   }
-  document.getElementById("footer").textContent = `Este computador: ${state.device} · versão ${state.version} · atualiza a cada 30 s`;
+  const up = st.update;
+  let upText = "";
+  if (up) {
+    const when = new Date(up.checked).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    upText = up.error ? ` · atualização falhou às ${when}: ${up.error}` : ` · procurou atualização às ${when}` + (up.latest && up.latest !== state.version ? ` (instalando ${up.latest})` : "");
+  }
+  document.getElementById("footer").textContent = `Este computador: ${state.device} · versão ${state.version}${upText}`;
 }
 
 async function refresh() {

@@ -99,9 +99,23 @@ public struct LANShareManifest: Codable, Equatable, Sendable {
     /// Nome deste Mac, mostrado no cliente.
     public var server: String
     public var address: String?
-    /// Todos os IPs do Mac na rede onde as portas estão publicadas (cabo e Wi-Fi). O cliente usa o
-    /// que respondeu a ele, se estiver aqui.
+    /// Só o IP principal (clientes 2.5.0 usam este campo com lanHTTPPort/lanHTTPSPort).
     public var addresses: [String]?
+    /// Cada IP do Mac com as portas publicadas nele (cabo e Wi-Fi têm portas diferentes). O cliente
+    /// usa o IP que respondeu a ele.
+    public var endpoints: [Endpoint]?
+
+    public struct Endpoint: Codable, Equatable, Sendable {
+        public var address: String
+        public var httpPort: Int
+        public var httpsPort: Int
+
+        public init(address: String, httpPort: Int, httpsPort: Int) {
+            self.address = address
+            self.httpPort = httpPort
+            self.httpsPort = httpsPort
+        }
+    }
     /// Portas dos endereços (as do Mac: 80/443 ou as alternativas dos Ajustes). O cliente escuta nelas.
     public var httpPort: Int
     public var httpsPort: Int
@@ -130,10 +144,11 @@ public struct LANShareManifest: Codable, Equatable, Sendable {
 
     public init(server: String, address: String?, httpPort: Int, httpsPort: Int,
                 lanHTTPPort: Int = LANShare.defaultLANHTTPPort, lanHTTPSPort: Int = LANShare.defaultLANHTTPSPort,
-                hosts: [String], projects: [SharedProject], certificateAuthority: String?, addresses: [String]? = nil) {
+                hosts: [String], projects: [SharedProject], certificateAuthority: String?, endpoints: [Endpoint]? = nil) {
         self.server = server
         self.address = address
-        self.addresses = addresses
+        self.endpoints = endpoints
+        self.addresses = endpoints?.first.map { [$0.address] }
         self.httpPort = httpPort
         self.httpsPort = httpsPort
         self.lanHTTPPort = lanHTTPPort
@@ -147,7 +162,7 @@ public struct LANShareManifest: Codable, Equatable, Sendable {
     /// então entram os nomes conhecidos: principal, www, domínios extras, subdomínios e os já registrados.
     public static func make(server: String, address: String?, settings: CodeLabSettings, projects: [Project],
                             registered: RegisteredHosts, hasCertificate: (Project) -> Bool,
-                            certificateAuthority: String?, addresses: [String] = []) -> LANShareManifest {
+                            certificateAuthority: String?, endpoints: [Endpoint] = []) -> LANShareManifest {
         let shared = projects.filter(\.isSharedOnLAN).sorted { $0.name < $1.name }
         var hosts: [String] = []
         var list: [SharedProject] = []
@@ -170,7 +185,7 @@ public struct LANShareManifest: Codable, Equatable, Sendable {
         return LANShareManifest(server: server, address: address, httpPort: settings.httpPort, httpsPort: settings.httpsPort,
                                 lanHTTPPort: settings.effectiveLANHTTPPort, lanHTTPSPort: settings.effectiveLANHTTPSPort,
                                 hosts: hosts, projects: list, certificateAuthority: certificateAuthority,
-                                addresses: addresses.isEmpty ? nil : addresses)
+                                endpoints: endpoints.isEmpty ? nil : endpoints)
     }
 }
 

@@ -363,3 +363,18 @@ func TestMacTargetPrefersReachedAddress(t *testing.T) {
 		t.Fatalf("got %s", got)
 	}
 }
+
+func TestMacEndpointUsesPortsOfReachedAddress(t *testing.T) {
+	m := &Manifest{Address: "10.0.0.10", LANHTTPPort: 47880, LANHTTPSPort: 47843, Addresses: []string{"10.0.0.10"},
+		Endpoints: []Endpoint{{"10.0.0.10", 47880, 47843}, {"10.0.0.34", 47881, 47844}}}
+	if got := MacEndpoint(m, "10.0.0.34"); got != (Endpoint{"10.0.0.34", 47881, 47844}) {
+		t.Fatalf("got %+v", got)
+	}
+	if got := MacEndpoint(m, "10.0.0.99"); got != (Endpoint{"10.0.0.10", 47880, 47843}) {
+		t.Fatalf("got %+v", got)
+	}
+	old := &Manifest{Address: "10.0.0.10", LANHTTPPort: 47880, LANHTTPSPort: 47843}
+	if got := MacEndpoint(old, "10.0.0.34"); got != (Endpoint{"10.0.0.10", 47880, 47843}) {
+		t.Fatalf("Mac antigo: got %+v", got)
+	}
+}

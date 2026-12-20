@@ -48,6 +48,7 @@ func (c *controlServer) handler() http.Handler {
 	mux.HandleFunc("/status", func(w http.ResponseWriter, r *http.Request) {
 		st := c.engine.Status()
 		st.Version = Version
+		st.Update = lastUpdate.get()
 		reply(w, st)
 	})
 	mux.HandleFunc("/pair", func(w http.ResponseWriter, r *http.Request) {
@@ -134,6 +135,30 @@ func (c *controlServer) watchHeartbeat(ctx context.Context) {
 			}
 		}
 	}
+}
+
+// lastUpdate guarda o resultado da última procura de versão nova (o painel mostra).
+var lastUpdate updateRecord
+
+type updateRecord struct {
+	mu sync.Mutex
+	st *core.UpdateStatus
+}
+
+func (r *updateRecord) set(latest string, err error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	st := &core.UpdateStatus{Checked: time.Now(), Latest: latest}
+	if err != nil {
+		st.Error = err.Error()
+	}
+	r.st = st
+}
+
+func (r *updateRecord) get() *core.UpdateStatus {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.st
 }
 
 // checkUpdateNow pede ao serviço que procure versão nova já (menu "Procurar de novo").

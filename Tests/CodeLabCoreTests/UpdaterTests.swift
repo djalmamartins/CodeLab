@@ -101,6 +101,9 @@ final class UpdateInstallerTests: XCTestCase {
         XCTAssertTrue(script.contains("TARGET='/Applications/CodeLab.app'"))
         XCTAssertTrue(script.contains(#"mv "$TARGET" "$OLD" && mv "$NEW" "$TARGET""#))
         XCTAssertTrue(script.contains(#"open "$TARGET""#))
+        // App que não fechou sozinho é encerrado antes da troca.
+        XCTAssertTrue(script.contains("kill -KILL 4242"))
+        XCTAssertLessThan(script.range(of: "kill -KILL 4242")!.lowerBound, script.range(of: #"mv "$TARGET""#)!.lowerBound)
     }
 
     func testRefusesOutsideAppBundle() async {

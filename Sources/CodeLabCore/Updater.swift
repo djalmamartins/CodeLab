@@ -296,6 +296,14 @@ public struct UpdateInstaller: Sendable {
         TARGET=\(quoted(target))
         OLD=\(quoted(backup))
         for _ in $(seq 1 120); do kill -0 \(pid) 2>/dev/null || break; sleep 0.5; done
+        # Se o app não fechou sozinho, fecha agora: trocar o pacote com ele aberto faria o "open"
+        # abaixo só trazer a versão antiga para a frente.
+        if kill -0 \(pid) 2>/dev/null; then
+          kill -TERM \(pid) 2>/dev/null
+          for _ in $(seq 1 20); do kill -0 \(pid) 2>/dev/null || break; sleep 0.5; done
+          kill -KILL \(pid) 2>/dev/null
+          sleep 1
+        fi
         rm -rf "$OLD"
         if mv "$TARGET" "$OLD" && mv "$NEW" "$TARGET"; then
           rm -rf "$OLD"

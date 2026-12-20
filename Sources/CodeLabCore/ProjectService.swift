@@ -98,10 +98,11 @@ public final class ProjectService: @unchecked Sendable {
         guard settings.isLANSharingEnabled, let address = lanAddress, let dockerPath = docker.dockerPath else { return nil }
         // Já publicado em todos os IPs (compartilhamento ligado e funcionando): nada a testar, as portas
         // estão em uso pelo próprio Apache.
-        let http = settings.effectiveLANHTTPPort, https = settings.effectiveLANHTTPSPort
-        var pending = lanAddresses
+        let binding = ProjectContainers.LANBinding(addresses: lanAddresses, httpPort: settings.effectiveLANHTTPPort,
+                                                   httpsPort: settings.effectiveLANHTTPSPort)
+        var pending = binding.endpoints
         if let ports = try? await runner.run(dockerPath, ["port", "codelab-httpd-1"]), ports.succeeded {
-            pending.removeAll { ports.stdout.contains("\($0):\(http)") }
+            pending.removeAll { ports.stdout.contains("\($0.address):\($0.httpPort)") }
         }
         guard !pending.isEmpty else { return nil }
         guard let image = try? await runner.run(dockerPath, ["inspect", "codelab-httpd-1", "--format", "{{.Image}}"]),
@@ -110,14 +111,16 @@ public final class ProjectService: @unchecked Sendable {
         guard !imageID.isEmpty else { return nil }
         let check = try? await runner.run(dockerPath, [
             "run", "--rm", "--name", "codelab-lan-check", "--entrypoint", "true",
-        ] + pending.flatMap { ["-p", "\($0):\(http):80", "-p", "\($0):\(https):443"] } + [imageID])
+        ] + pending.flatMap { ["-p", "\($0.address):\($0.httpPort):80", "-p", "\($0.address):\($0.httpsPort):443"] } + [imageID])
         guard let check, !check.succeeded else { return nil }
-        return Self.lanPortProblem(check.combinedOutput, address: pending.first ?? address, ports: "\(http)/\(https)")
+        let first = pending.first
+        return Self.lanPortProblem(check.combinedOutput, address: first?.address ?? address,
+                                   ports: "\(first?.httpPort ?? settings.effectiveLANHTTPPort)/\(first?.httpsPort ?? settings.effectiveLANHTTPSPort)")
     }
 
     static func lanPortProblem(_ output: String, address: String, ports: String) -> String {
         if output.contains("address already in use") || output.contains("port is already allocated") {
-            return "Outro programa já usa as portas \(ports) deste Mac. Feche-o e tente de novo."
+            return "As portas \(ports) deste Mac já estão em uso (por outro programa ou pelo próprio Docker). Feche o que estiver usando e tente de novo."
         }
         return "O Docker não conseguiu abrir as portas \(ports) no IP da rede (\(address)): \(output.trimmingCharacters(in: .whitespacesAndNewlines).suffix(300))"
     }
@@ -149,7 +152,7 @@ public final class ProjectService: @unchecked Sendable {
             registered: registered,
             hasCertificate: { certs.hasCertificate(named: $0.name) },
             certificateAuthority: ca,
-            addresses: lanBinding?.addresses ?? []
+            endpoints: lanBinding?.endpoints ?? []
         )
     }
 
