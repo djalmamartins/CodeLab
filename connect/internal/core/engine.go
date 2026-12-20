@@ -51,6 +51,14 @@ type Status struct {
 	Active bool `json:"active"`
 	// Versão do serviço. Se for mais nova que a da bandeja, a bandeja se reabre com o .exe novo.
 	Version string `json:"version,omitempty"`
+	// Última procura de versão nova feita pelo serviço, para o painel mostrar.
+	Update *UpdateStatus `json:"update,omitempty"`
+}
+
+type UpdateStatus struct {
+	Checked time.Time `json:"checked"`
+	Latest  string    `json:"latest,omitempty"`
+	Error   string    `json:"error,omitempty"`
 }
 
 // Engine mantém o arquivo hosts igual ao que os Macs pareados liberaram,
@@ -159,15 +167,16 @@ func (e *Engine) Sync(ctx context.Context) Status {
 		// Nomes ficam enquanto o Mac responde, ou por poucas tentativas depois que ele some.
 		if srv.Manifest != nil && !srv.Unpaired && e.misses[srv.Name] < e.GraceMisses {
 			m := srv.Manifest
-			macIP := MacTarget(m, srv.Address)
+			ep := MacEndpoint(m, srv.Address)
+			macIP := ep.Address
 			target := macIP
-			if m.LANHTTPPort > 0 && m.LANHTTPSPort > 0 {
+			if ep.HTTPPort > 0 && ep.HTTPSPort > 0 {
 				// Ponte local: nomes → 127.77.0.N; 127.77.0.N:80/443 → Mac:47880/47843.
 				local := LoopbackFor(index)
 				target = local
 				routes = append(routes,
-					Route{Listen: net.JoinHostPort(local, strconv.Itoa(orDefault(m.HTTPPort, 80))), Target: net.JoinHostPort(macIP, strconv.Itoa(m.LANHTTPPort)), Server: srv.Name},
-					Route{Listen: net.JoinHostPort(local, strconv.Itoa(orDefault(m.HTTPSPort, 443))), Target: net.JoinHostPort(macIP, strconv.Itoa(m.LANHTTPSPort)), Server: srv.Name},
+					Route{Listen: net.JoinHostPort(local, strconv.Itoa(orDefault(m.HTTPPort, 80))), Target: net.JoinHostPort(macIP, strconv.Itoa(ep.HTTPPort)), Server: srv.Name},
+					Route{Listen: net.JoinHostPort(local, strconv.Itoa(orDefault(m.HTTPSPort, 443))), Target: net.JoinHostPort(macIP, strconv.Itoa(ep.HTTPSPort)), Server: srv.Name},
 				)
 			}
 			for _, h := range m.Hosts {
@@ -486,6 +495,22 @@ func orDefault(v, d int) int {
 		return d
 	}
 	return v
+}
+
+// MacEndpoint escolhe o IP do Mac e as portas para onde repassar: o IP que respondeu a este
+// computador, se o Mac publicou nele; senão o principal.
+func MacEndpoint(m *Manifest, reached string) Endpoint {
+	for _, e := range m.Endpoints {
+		if e.Address == reached && ValidIPv4(e.Address) {
+			return e
+		}
+	}
+	for _, e := range m.Endpoints {
+		if ValidIPv4(e.Address) {
+			return e
+		}
+	}
+	return Endpoint{Address: MacTarget(m, reached), HTTPPort: m.LANHTTPPort, HTTPSPort: m.LANHTTPSPort}
 }
 
 // MacTarget escolhe o IP do Mac para onde repassar. Um Mac com cabo e Wi-Fi tem dois IPs; o que

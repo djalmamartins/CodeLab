@@ -19,6 +19,15 @@ public enum ProjectContainers {
         public init(address: String, httpPort: Int, httpsPort: Int) {
             self.init(addresses: [address], httpPort: httpPort, httpsPort: httpsPort)
         }
+
+        /// Uma porta diferente por IP: o Docker Desktop não publica a mesma porta em dois IPs do Mac
+        /// (as duas passam pela mesma porta interna e colidem). O principal fica com 47880/47843,
+        /// o segundo com 47881/47844, e assim por diante. O cliente recebe a lista e usa a do IP dele.
+        public var endpoints: [LANShareManifest.Endpoint] {
+            addresses.enumerated().map { index, address in
+                .init(address: address, httpPort: httpPort + index, httpsPort: httpsPort + index)
+            }
+        }
     }
 
     public static func composeFile(for allProjects: [Project], lan: LANBinding? = nil) -> String {
@@ -37,10 +46,10 @@ public enum ProjectContainers {
         if let lan {
             // Soma às portas do compose.yaml (que ficam em 127.0.0.1). Só no IP da rede local, nunca em 0.0.0.0.
             lines.append("    ports:")
-            for address in lan.addresses {
+            for endpoint in lan.endpoints {
                 lines += [
-                    "      - \(yamlQuoted("\(address):\(lan.httpPort):\(LANShare.containerHTTPPort)"))",
-                    "      - \(yamlQuoted("\(address):\(lan.httpsPort):\(LANShare.containerHTTPSPort)"))",
+                    "      - \(yamlQuoted("\(endpoint.address):\(endpoint.httpPort):\(LANShare.containerHTTPPort)"))",
+                    "      - \(yamlQuoted("\(endpoint.address):\(endpoint.httpsPort):\(LANShare.containerHTTPSPort)"))",
                 ]
             }
         }

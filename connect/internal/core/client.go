@@ -14,9 +14,11 @@ import (
 
 // Manifest é o que o CodeLab do Mac devolve: os nomes dos projetos liberados e o certificado do HTTPS.
 type Manifest struct {
-	Server               string          `json:"server"`
-	Address              string          `json:"address,omitempty"`
-	Addresses            []string        `json:"addresses,omitempty"`
+	Server    string   `json:"server"`
+	Address   string   `json:"address,omitempty"`
+	Addresses []string `json:"addresses,omitempty"`
+	// Cada IP do Mac com suas portas (cabo e Wi-Fi têm portas diferentes). Mac 2.5.1+.
+	Endpoints            []Endpoint      `json:"endpoints,omitempty"`
 	HTTPPort             int             `json:"httpPort"`
 	HTTPSPort            int             `json:"httpsPort"`
 	LANHTTPPort          int             `json:"lanHTTPPort,omitempty"`
@@ -24,6 +26,12 @@ type Manifest struct {
 	Hosts                []string        `json:"hosts"`
 	Projects             []SharedProject `json:"projects"`
 	CertificateAuthority string          `json:"certificateAuthority,omitempty"`
+}
+
+type Endpoint struct {
+	Address   string `json:"address"`
+	HTTPPort  int    `json:"httpPort"`
+	HTTPSPort int    `json:"httpsPort"`
 }
 
 type SharedProject struct {

@@ -67,7 +67,9 @@ final class LANShareTests: XCTestCase {
 
         // Cabo e Wi-Fi: publica nos dois IPs.
         let two = ProjectContainers.composeFile(for: [project], lan: .init(addresses: ["10.0.0.10", "10.0.0.34"], httpPort: 47880, httpsPort: 47843))
-        XCTAssertTrue(two.contains("\"10.0.0.10:47880:8080\"") && two.contains("\"10.0.0.34:47843:8443\""))
+        XCTAssertTrue(two.contains("\"10.0.0.10:47880:8080\"") && two.contains("\"10.0.0.10:47843:8443\""))
+        // A mesma porta em dois IPs colide no Docker Desktop: o segundo IP usa a seguinte.
+        XCTAssertTrue(two.contains("\"10.0.0.34:47881:8080\"") && two.contains("\"10.0.0.34:47844:8443\""))
         XCTAssertEqual(LANAddress.ordered(from: [("en1", "10.0.0.34"), ("en0", "10.0.0.10"), ("bridge100", "192.168.64.1"), ("utun3", "10.8.0.2")]),
                        ["10.0.0.10", "10.0.0.34"])
 
@@ -271,7 +273,7 @@ final class LANSharingSafetyTests: XCTestCase {
             _ = try await service.setLANSharing(true)
             XCTFail("deveria recusar")
         } catch {
-            XCTAssertTrue(error.localizedDescription.contains("Outro programa já usa as portas 47880/47843"), error.localizedDescription)
+            XCTAssertTrue(error.localizedDescription.contains("As portas 47880/47843 deste Mac já estão em uso"), error.localizedDescription)
             XCTAssertTrue(error.localizedDescription.contains("Nada mudou"))
         }
         XCTAssertFalse(service.settings.isLANSharingEnabled)
@@ -280,12 +282,12 @@ final class LANSharingSafetyTests: XCTestCase {
         let run = try XCTUnwrap(runner.recorded.first { $0.first == "run" })
         XCTAssertTrue(run.contains("192.168.0.15:47843:443"))
         XCTAssertTrue(run.contains("192.168.0.15:47880:80"))
-        XCTAssertTrue(run.contains("192.168.0.16:47880:80"), "cabo e Wi-Fi: testa os dois IPs")
+        XCTAssertTrue(run.contains("192.168.0.16:47881:80"), "cabo e Wi-Fi: testa os dois IPs, cada um com sua porta")
         XCTAssertTrue(run.contains("--rm"))
     }
 
     func testPortProblemMessages() {
-        XCTAssertTrue(ProjectService.lanPortProblem("port is already allocated", address: "10.0.0.10", ports: "47880/47843").contains("Outro programa"))
+        XCTAssertTrue(ProjectService.lanPortProblem("port is already allocated", address: "10.0.0.10", ports: "47880/47843").contains("já estão em uso"))
         XCTAssertTrue(ProjectService.lanPortProblem("boom", address: "10.0.0.10", ports: "47880/47843").contains("10.0.0.10"))
     }
 }
