@@ -29,6 +29,8 @@ type Manifest struct {
 type SharedProject struct {
 	Name string `json:"name"`
 	URL  string `json:"url"`
+	// Subdomínios e domínios extras do projeto (https://status.cartilha.lab…).
+	Subdomains []string `json:"subdomains,omitempty"`
 }
 
 // ErrUnpaired: o Mac não reconhece mais este computador (foi removido em Ajustes › Rede local).

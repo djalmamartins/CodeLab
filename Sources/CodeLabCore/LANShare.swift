@@ -118,6 +118,14 @@ public struct LANShareManifest: Codable, Equatable, Sendable {
     public struct SharedProject: Codable, Equatable, Sendable {
         public var name: String
         public var url: String
+        /// Endereços dos subdomínios e domínios extras do projeto (https://status.cartilha.lab…).
+        public var subdomains: [String]?
+
+        public init(name: String, url: String, subdomains: [String]? = nil) {
+            self.name = name
+            self.url = url
+            self.subdomains = subdomains
+        }
     }
 
     public init(server: String, address: String?, httpPort: Int, httpsPort: Int,
@@ -142,17 +150,22 @@ public struct LANShareManifest: Codable, Equatable, Sendable {
                             certificateAuthority: String?, addresses: [String] = []) -> LANShareManifest {
         let shared = projects.filter(\.isSharedOnLAN).sorted { $0.name < $1.name }
         var hosts: [String] = []
+        var list: [SharedProject] = []
         for project in shared {
             let found = SubdomainDiscovery.registered(for: project, in: projects, hosts: registered).map(\.host)
+            let main = project.preferWWW == true ? "www.\(project.domain)" : project.domain
+            var others: [String] = []
             for host in [project.domain, "www.\(project.domain)"] + (project.extraDomains ?? []) + project.subdomainHosts + found
             where !host.contains("*") && !hosts.contains(host) {
                 hosts.append(host)
+                if host != project.domain && host != "www.\(project.domain)" { others.append(host) }
             }
-        }
-        let list = shared.map {
-            SharedProject(name: $0.name, url: Project.address(host: $0.preferWWW == true ? "www.\($0.domain)" : $0.domain,
-                                                             secure: hasCertificate($0),
-                                                             httpPort: settings.httpPort, httpsPort: settings.httpsPort))
+            let secure = hasCertificate(project)
+            func url(_ host: String) -> String {
+                Project.address(host: host, secure: secure, httpPort: settings.httpPort, httpsPort: settings.httpsPort)
+            }
+            list.append(SharedProject(name: project.name, url: url(main),
+                                      subdomains: others.isEmpty ? nil : others.sorted().map(url)))
         }
         return LANShareManifest(server: server, address: address, httpPort: settings.httpPort, httpsPort: settings.httpsPort,
                                 lanHTTPPort: settings.effectiveLANHTTPPort, lanHTTPSPort: settings.effectiveLANHTTPSPort,

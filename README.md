@@ -138,7 +138,7 @@ Como funciona e o que fica protegido:
   ao clicar em **Sair**, ou fora da rede do Mac, eles saem do `hosts` sozinhos.
 - Curingas como `*.connect.lab` não cabem no `hosts`: vão os nomes conhecidos (principal, `www`, domínios extras,
   subdomínios e os já registrados no Mac).
-- Atualiza sozinho: o serviço confere as versões publicadas no GitHub ao ligar e a cada 6 horas, baixa o `.exe`
+- Atualiza sozinho: o serviço confere as versões publicadas no GitHub ao ligar e a cada hora (e em "Procurar de novo"), baixa o `.exe`
   da release (o workflow `connect-release.yml` anexa os `.exe` quando uma versão é publicada), confere o SHA-256
   publicado pelo GitHub e se reinicia com a versão nova. Sem SHA-256, não atualiza.
 - Desinstalar: menu da bandeja › **Desinstalar…** ou Configurações do Windows › Aplicativos. Tira o serviço,

@@ -682,13 +682,13 @@ func copyFile(from, to string) error {
 // MARK: - Atualização automática
 
 const (
-	updateFirstCheck = 2 * time.Minute
-	updateEvery      = 6 * time.Hour
+	updateFirstCheck = time.Minute
+	updateEvery      = time.Hour
 )
 
 var updateHTTP = &http.Client{Timeout: 2 * time.Minute}
 
-// autoUpdate procura versão nova logo depois de ligar e a cada 6 horas. Quando acha, baixa,
+// autoUpdate procura versão nova logo depois de ligar, a cada hora e no "Procurar de novo". Quando acha, baixa,
 // confere o SHA-256, troca o .exe instalado e avisa em `updated`.
 func autoUpdate(ctx context.Context, updated chan<- struct{}) {
 	if Version == "dev" {
@@ -704,6 +704,7 @@ func autoUpdate(ctx context.Context, updated chan<- struct{}) {
 		case <-ctx.Done():
 			return
 		case <-time.After(wait):
+		case <-checkUpdateNow:
 		}
 		wait = updateEvery
 		if err := updateOnce(ctx); err == nil {

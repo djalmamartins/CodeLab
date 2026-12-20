@@ -162,7 +162,7 @@ public enum VirtualHostBuilder {
             "    ProxyPass / \(upstream)/",
             "    ProxyPassReverse / \(upstream)/",
             "    ErrorLog \"\(containerLogsDirectory)/\(log)-error.log\"",
-            "    CustomLog \"\(containerLogsDirectory)/\(log)-access.log\" combined",
+            "    CustomLog \"\(containerLogsDirectory)/\(log)-access.log\" codelab",
         ]
         return lines.joined(separator: "\n")
     }
@@ -184,7 +184,7 @@ public enum VirtualHostBuilder {
                 SetHandler "proxy:fcgi://\(container):9000"
             </FilesMatch>
             ErrorLog "\(containerLogsDirectory)/\(log)-error.log"
-            CustomLog "\(containerLogsDirectory)/\(log)-access.log" combined
+            CustomLog "\(containerLogsDirectory)/\(log)-access.log" codelab
         """
     }
 

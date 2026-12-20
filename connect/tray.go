@@ -69,10 +69,19 @@ func runTray(openAtStart bool) error {
 				if i >= maxProjectItems {
 					break
 				}
-				projectItems[i].SetTitle(p.Name + "    " + strings.TrimPrefix(strings.TrimPrefix(p.URL, "https://"), "http://"))
+				projectItems[i].SetTitle(p.Name + "    " + bareHost(p.URL))
 				projectURLs[i] = p.URL
 				projectItems[i].Show()
 				i++
+				for _, sub := range p.Subdomains {
+					if i >= maxProjectItems {
+						break
+					}
+					projectItems[i].SetTitle("      " + bareHost(sub))
+					projectURLs[i] = sub
+					projectItems[i].Show()
+					i++
+				}
 			}
 		}
 		for ; i < maxProjectItems; i++ {
@@ -227,4 +236,8 @@ func describe(st core.Status) (string, bool) {
 		return "Fora da rede do CodeLab (endereços .lab desligados)", false
 	}
 	return fmt.Sprintf("Conectado a %s · %d endereços .lab", strings.Join(online, ", "), st.ActiveHosts), true
+}
+
+func bareHost(url string) string {
+	return strings.TrimPrefix(strings.TrimPrefix(url, "https://"), "http://")
 }

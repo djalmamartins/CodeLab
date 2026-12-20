@@ -106,6 +106,30 @@ final class LANShareTests: XCTestCase {
         XCTAssertFalse(manifest.hosts.contains { $0.contains("connect") })
         XCTAssertEqual(manifest.projects.map(\.url), ["https://cartilha.lab", "http://www.cbc.lab"])
         XCTAssertEqual(manifest.certificateAuthority, "PEM")
+        XCTAssertEqual(manifest.projects[0].subdomains, ["https://status.cartilha.lab"])
+        XCTAssertEqual(manifest.projects[1].subdomains, ["http://cbc.org.lab"])
+
+        // Subdomínio que só aparece nos acessos do Apache (o curinga atende) também entra na lista.
+        var registered = RegisteredHosts()
+        registered.scan(text: "10.0.0.234 - - [20/Dec/2026] \"GET /novidade HTTP/1.1\" 200 512 \"-\" \"Edge\" host=novidade.cartilha.lab", source: "acessos no Apache")
+        let more = LANShareManifest.make(server: "Mac mini", address: nil, settings: settings, projects: [connect, cbc, cartilha],
+                                         registered: registered, hasCertificate: { _ in true }, certificateAuthority: nil)
+        XCTAssertTrue(more.hosts.contains("novidade.cartilha.lab"))
+        XCTAssertEqual(more.projects[0].subdomains, ["https://novidade.cartilha.lab", "https://status.cartilha.lab"])
+    }
+
+    func testFindsSubdomainsInAccessLogsAndCode() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("codelab-reg-\(UUID().uuidString)")
+        let logs = root.appendingPathComponent("logs"), code = root.appendingPathComponent("cartilha")
+        try FileManager.default.createDirectory(at: logs, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: code.appendingPathComponent("vendor"), withIntermediateDirectories: true)
+        try "x host=status.cartilha.lab\n".write(to: logs.appendingPathComponent("cartilha-access.log"), atomically: true, encoding: .utf8)
+        try "<a href=\"https://painel.cartilha.lab\">".write(to: code.appendingPathComponent("index.php"), atomically: true, encoding: .utf8)
+        try "lib.cartilha.lab".write(to: code.appendingPathComponent("vendor/x.php"), atomically: true, encoding: .utf8)
+        var registered = RegisteredHosts()
+        registered.scanAccessLogs(in: logs)
+        registered.scanProjectCode([Project(name: "cartilha", path: code.path, documentRoot: "")])
+        XCTAssertEqual(registered.hosts, ["painel.cartilha.lab", "status.cartilha.lab"])
     }
 
     // MARK: Pareamento

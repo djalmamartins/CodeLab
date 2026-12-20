@@ -86,6 +86,10 @@ func (c *controlServer) handler() http.Handler {
 			return
 		}
 		c.wake()
+		select { // "Procurar de novo" também procura versão nova do app
+		case checkUpdateNow <- struct{}{}:
+		default:
+		}
 		reply(w, map[string]bool{"ok": true})
 	})
 	mux.HandleFunc("/heartbeat", func(w http.ResponseWriter, r *http.Request) {
@@ -131,6 +135,9 @@ func (c *controlServer) watchHeartbeat(ctx context.Context) {
 		}
 	}
 }
+
+// checkUpdateNow pede ao serviço que procure versão nova já (menu "Procurar de novo").
+var checkUpdateNow = make(chan struct{}, 1)
 
 // runEngine: o laço do serviço. Começa desligado até a bandeja dizer que está aberta.
 func runEngine(ctx context.Context, key string) error {

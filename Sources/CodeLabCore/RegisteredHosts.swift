@@ -49,7 +49,7 @@ public struct RegisteredHosts: Sendable {
     // MARK: - Fontes
 
     /// Arquivos de texto que valem a pena ler numa pasta de ambiente Docker.
-    static func isConfigFile(_ url: URL) -> Bool {
+    public static func isConfigFile(_ url: URL) -> Bool {
         let name = url.lastPathComponent.lowercased()
         if name.hasPrefix(".env") || name == "hosts" { return true }
         return ["conf", "yml", "yaml", "env", "ini", "json"].contains(url.pathExtension.lowercased())
@@ -58,7 +58,8 @@ public struct RegisteredHosts: Sendable {
     static let skippedFolders: Set<String> = ["node_modules", "vendor", ".git", "storage", "cache", "logs", "data", "mysql", "mariadb", "postgres", "db"]
 
     /// Lê arquivos de configuração de uma pasta, sem descer em dependências e dados.
-    public mutating func scanFolder(_ folder: URL, source: String, maxDepth: Int = 4, maxFiles: Int = 400) {
+    public mutating func scanFolder(_ folder: URL, source: String, maxDepth: Int = 4, maxFiles: Int = 400,
+                                    isWanted: (URL) -> Bool = RegisteredHosts.isConfigFile) {
         let fm = FileManager.default
         var queue: [(URL, Int)] = [(folder, 0)]
         var read = 0
@@ -71,7 +72,7 @@ public struct RegisteredHosts: Sendable {
                     if depth < maxDepth, !Self.skippedFolders.contains(url.lastPathComponent.lowercased()) { queue.append((url, depth + 1)) }
                     continue
                 }
-                guard Self.isConfigFile(url), (values?.fileSize ?? 0) < 1_000_000,
+                guard isWanted(url), (values?.fileSize ?? 0) < 1_000_000,
                       let text = try? String(contentsOf: url, encoding: .utf8) else { continue }
                 read += 1
                 scan(text: text, source: source)
@@ -86,6 +87,32 @@ public struct RegisteredHosts: Sendable {
             guard let text = try? String(contentsOf: etc.appendingPathComponent(name), encoding: .utf8) else { continue }
             scan(text: text, source: name == "hosts" ? "/etc/hosts" : "backup do /etc/hosts")
         }
+    }
+
+    /// Últimos acessos de cada projeto no Apache (o fim de generated/logs/*-access.log): nomes pedidos
+    /// (host=…) e páginas de origem. Mostra subdomínios que o curinga atende, como status.cartilha.lab.
+    public mutating func scanAccessLogs(in folder: URL, tailBytes: Int = 512 * 1024) {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        for name in names.sorted() where name.hasSuffix("-access.log") {
+            guard let handle = try? FileHandle(forReadingFrom: folder.appendingPathComponent(name)) else { continue }
+            defer { try? handle.close() }
+            let size = (try? handle.seekToEnd()) ?? 0
+            try? handle.seek(toFileOffset: size > UInt64(tailBytes) ? size - UInt64(tailBytes) : 0)
+            guard let data = try? handle.readToEnd() else { continue }
+            scan(text: String(decoding: data, as: UTF8.self), source: "acessos no Apache")
+        }
+    }
+
+    /// Código de cada projeto (links, rotas, configs), sem descer em dependências.
+    public mutating func scanProjectCode(_ projects: [Project]) {
+        for project in projects {
+            scanFolder(project.folderURL, source: "código de \(project.name)", maxDepth: 3, maxFiles: 300, isWanted: Self.isCodeFile)
+        }
+    }
+
+    static func isCodeFile(_ url: URL) -> Bool {
+        if isConfigFile(url) || url.lastPathComponent == ".htaccess" { return true }
+        return ["php", "html", "htm", "js", "ts", "vue", "twig"].contains(url.pathExtension.lowercased())
     }
 
     /// .env e compose da raiz de cada projeto (ex.: APP_URL=https://www.connect.lab).
@@ -128,6 +155,8 @@ extension ProjectService {
         var result = RegisteredHosts()
         result.scanHostsFiles(in: etc)
         result.scanProjectFiles(projects)
+        result.scanProjectCode(projects)
+        result.scanAccessLogs(in: paths.logsDirectory)
         let docker = self.docker
         if let environments = try? await docker.allComposeProjects() {
             for environment in environments where environment.name != "codelab" {
