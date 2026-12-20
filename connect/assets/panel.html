@@ -29,6 +29,8 @@
   .projects { list-style:none; padding:0; margin:12px 0 0; display:grid; gap:6px; }
   .projects a { color:var(--accent); text-decoration:none; font-weight:500; }
   .projects a:hover { text-decoration:underline; }
+  .update { border-color: var(--accent); }
+  .update progress { width:100%; height:8px; margin-top:12px; accent-color: var(--accent); }
   .subdomains { list-style:none; padding:0 0 0 16px; margin:4px 0 0; display:grid; gap:4px; border-left:2px solid rgba(127,127,127,.25); }
   .subdomains a { font-weight:400; }
   button { font:inherit; font-weight:600; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--text); padding:7px 14px; cursor:pointer; }
@@ -51,6 +53,17 @@
       <p class="sub" id="summary">Procurando o CodeLab na rede…</p>
     </div>
   </header>
+
+  <div id="update" class="card update" hidden>
+    <div class="row">
+      <div class="grow">
+        <b id="update-title"></b>
+        <div class="muted" id="update-detail"></div>
+      </div>
+      <button class="primary" id="update-button">Atualizar</button>
+    </div>
+    <progress id="update-progress" max="1" value="0" hidden></progress>
+  </div>
 
   <div id="problem" class="card error" hidden></div>
 
@@ -85,6 +98,31 @@ const api = (path, body) => fetch(base + "api/" + path, body === undefined ? {} 
   method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)
 }).then(async r => { const j = await r.json(); if (!r.ok) throw new Error(j.error || "Erro"); return j; });
 
+function renderUpdate(up, current) {
+  const box = document.getElementById("update");
+  const newer = up && up.available && up.available !== current;
+  box.hidden = !newer;
+  if (!newer) return;
+  const button = document.getElementById("update-button"), bar = document.getElementById("update-progress");
+  document.getElementById("update-title").textContent = up.installing
+    ? `Instalando a versão ${up.available}…` : `Versão ${up.available} disponível`;
+  const stages = { Baixando: "Baixando…", Instalando: "Instalando…", Reiniciando: "Reiniciando o CodeLab Connect…" };
+  document.getElementById("update-detail").textContent = up.installing
+    ? (stages[up.stage] || up.stage) + (up.stage === "Baixando" ? ` ${Math.round((up.progress || 0) * 100)}%` : "")
+    : (up.error ? `A última tentativa falhou: ${up.error}` : `Você está na ${current}. A atualização leva menos de um minuto e reabre o app.`);
+  button.hidden = !!up.installing;
+  bar.hidden = !up.installing;
+  bar.value = up.stage === "Baixando" ? (up.progress || 0) : 1;
+  if (up.installing && up.stage !== "Baixando") bar.removeAttribute("value"); // barra animada
+}
+document.addEventListener("DOMContentLoaded", () => {
+  document.getElementById("update-button").addEventListener("click", async ev => {
+    ev.target.disabled = true;
+    try { await api("update", {}); } catch (e) { document.getElementById("update-detail").textContent = e.message; }
+    ev.target.disabled = false;
+    refresh();
+  });
+});
 const link = url => el("a", { href: url, onclick: ev => { ev.preventDefault(); api("open", { url }); } }, url.replace(/^https?:\/\//, ""));
 const el = (tag, attrs = {}, ...kids) => {
   const n = document.createElement(tag);
@@ -165,6 +203,7 @@ function render(state) {
       available.replaceChildren(el("p", { class: "note" }, st.paired ? "Nenhum outro CodeLab novo na rede." : "Procurando… Se demorar, confira se este computador está na mesma rede (Wi-Fi ou cabo) que o Mac."));
     }
   }
+  renderUpdate(st.update, state.version);
   const up = st.update;
   let upText = "";
   if (up) {

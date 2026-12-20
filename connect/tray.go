@@ -38,7 +38,7 @@ func runTray(openAtStart bool) error {
 	writePanelFile(panel)
 
 	var mu sync.Mutex
-	var statusItem *systray.MenuItem
+	var statusItem, updateItem *systray.MenuItem
 	var projectItems []*systray.MenuItem
 	projectURLs := make([]string, maxProjectItems)
 
@@ -60,6 +60,21 @@ func runTray(openAtStart bool) error {
 		}
 		systray.SetTooltip(tip)
 		statusItem.SetTitle(text)
+		if up := st.Update; up != nil && up.Available != "" && core.NewerVersion(up.Available, Version) {
+			if up.Installing {
+				updateItem.SetTitle("Instalando a versão " + up.Available + "…")
+				updateItem.Disable()
+			} else {
+				updateItem.SetTitle("Atualizar para a versão " + up.Available + "…")
+				updateItem.Enable()
+			}
+			updateItem.Show()
+			if t := "CodeLab Connect: versão " + up.Available + " disponível"; len(t) <= 120 {
+				systray.SetTooltip(t)
+			}
+		} else {
+			updateItem.Hide()
+		}
 		i := 0
 		for _, s := range st.Servers {
 			if !s.Online {
@@ -128,6 +143,17 @@ func runTray(openAtStart bool) error {
 		title.Disable()
 		statusItem = systray.AddMenuItem("Procurando o CodeLab na rede…", "")
 		statusItem.Disable()
+		updateItem = systray.AddMenuItem("", "Baixar e instalar a versão nova do CodeLab Connect")
+		updateItem.Hide()
+		go func() {
+			for range updateItem.ClickedCh {
+				if err := backend.InstallUpdate(); err != nil {
+					showError(err)
+					continue
+				}
+				openPanel(panel) // o painel mostra o progresso
+			}
+		}()
 		systray.AddSeparator()
 		for i := 0; i < maxProjectItems; i++ {
 			item := systray.AddMenuItem("", "Abrir no navegador")

@@ -59,6 +59,12 @@ type UpdateStatus struct {
 	Checked time.Time `json:"checked"`
 	Latest  string    `json:"latest,omitempty"`
 	Error   string    `json:"error,omitempty"`
+	// Versão nova encontrada e ainda não instalada (o painel e o menu mostram "Atualizar").
+	Available string `json:"available,omitempty"`
+	// Instalando: etapa ("Baixando", "Instalando", "Reiniciando") e progresso do download (0 a 1).
+	Installing bool    `json:"installing,omitempty"`
+	Stage      string  `json:"stage,omitempty"`
+	Progress   float64 `json:"progress,omitempty"`
 }
 
 // Engine mantém o arquivo hosts igual ao que os Macs pareados liberaram,

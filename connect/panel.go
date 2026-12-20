@@ -84,6 +84,17 @@ func startPanel(ctx context.Context, backend Backend, device string) (string, er
 		_ = backend.Rescan()
 		reply(w, map[string]any{"ok": true})
 	})
+	mux.HandleFunc(prefix+"/api/update", func(w http.ResponseWriter, r *http.Request) {
+		var body struct{}
+		if !post(w, r, &body) {
+			return
+		}
+		if err := backend.InstallUpdate(); err != nil {
+			fail(w, err.Error())
+			return
+		}
+		reply(w, map[string]any{"ok": true})
+	})
 	mux.HandleFunc(prefix+"/api/open", func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			URL string `json:"url"`

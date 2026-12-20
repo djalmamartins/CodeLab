@@ -28,6 +28,7 @@ type Backend interface {
 	Pair(address string, port int, code string) error
 	Forget(name string) error
 	Rescan() error
+	InstallUpdate() error
 	Heartbeat(active bool) error
 }
 
@@ -93,6 +94,17 @@ func (c *controlServer) handler() http.Handler {
 		}
 		reply(w, map[string]bool{"ok": true})
 	})
+	mux.HandleFunc("/update", func(w http.ResponseWriter, r *http.Request) {
+		var body struct{}
+		if !post(w, r, &body) {
+			return
+		}
+		select {
+		case installUpdateNow <- struct{}{}:
+		default:
+		}
+		reply(w, map[string]bool{"ok": true})
+	})
 	mux.HandleFunc("/heartbeat", func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			Active bool `json:"active"`
@@ -137,29 +149,56 @@ func (c *controlServer) watchHeartbeat(ctx context.Context) {
 	}
 }
 
-// lastUpdate guarda o resultado da última procura de versão nova (o painel mostra).
+// lastUpdate guarda a última procura de versão nova e o andamento da instalação (o painel mostra).
 var lastUpdate updateRecord
 
 type updateRecord struct {
 	mu sync.Mutex
-	st *core.UpdateStatus
+	st core.UpdateStatus
+	ok bool
 }
 
-func (r *updateRecord) set(latest string, err error) {
+// checked registra uma procura: a versão nova disponível (ou "" se já está na mais recente) e o erro.
+func (r *updateRecord) checked(available string, err error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	st := &core.UpdateStatus{Checked: time.Now(), Latest: latest}
+	r.ok = true
+	r.st.Checked = time.Now()
+	r.st.Available = available
+	r.st.Latest = available
+	r.st.Error = ""
 	if err != nil {
-		st.Error = err.Error()
+		r.st.Error = err.Error()
 	}
-	r.st = st
+}
+
+// installing atualiza a etapa da instalação; stage "" termina (com erro, se houver).
+func (r *updateRecord) installing(stage string, progress float64, err error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.ok = true
+	r.st.Installing = stage != ""
+	r.st.Stage = stage
+	r.st.Progress = progress
+	if err != nil {
+		r.st.Error = err.Error()
+	} else if stage != "" {
+		r.st.Error = ""
+	}
 }
 
 func (r *updateRecord) get() *core.UpdateStatus {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.st
+	if !r.ok {
+		return nil
+	}
+	st := r.st
+	return &st
 }
+
+// installUpdateNow: o usuário clicou em "Atualizar" (painel ou menu).
+var installUpdateNow = make(chan struct{}, 1)
 
 // checkUpdateNow pede ao serviço que procure versão nova já (menu "Procurar de novo").
 var checkUpdateNow = make(chan struct{}, 1)
@@ -265,6 +304,8 @@ func (c controlClient) Forget(name string) error {
 }
 
 func (c controlClient) Rescan() error { return c.call("/rescan", struct{}{}, nil) }
+
+func (c controlClient) InstallUpdate() error { return c.call("/update", struct{}{}, nil) }
 
 func (c controlClient) Heartbeat(active bool) error {
 	return c.call("/heartbeat", map[string]any{"active": active}, nil)

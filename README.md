@@ -138,9 +138,10 @@ Como funciona e o que fica protegido:
   ao clicar em **Sair**, ou fora da rede do Mac, eles saem do `hosts` sozinhos.
 - Curingas como `*.connect.lab` não cabem no `hosts`: vão os nomes conhecidos (principal, `www`, domínios extras,
   subdomínios e os já registrados no Mac).
-- Atualiza sozinho: o serviço confere as versões publicadas no GitHub ao ligar e a cada hora (e em "Procurar de novo"), baixa o `.exe`
-  da release (o workflow `connect-release.yml` anexa os `.exe` quando uma versão é publicada), confere o SHA-256
-  publicado pelo GitHub e se reinicia com a versão nova. Sem SHA-256, não atualiza.
+- Atualizações: o serviço confere as versões publicadas no GitHub ao ligar, a cada hora e em "Procurar de novo".
+  Quando há versão nova, o menu do ícone e o painel mostram **Atualizar**. Ao clicar, ele baixa o `.exe` da release
+  com uma barra de progresso, confere o SHA-256 publicado pelo GitHub e reinicia o app já na versão nova.
+  O workflow `connect-release.yml` anexa os `.exe` quando uma versão é publicada. Sem SHA-256, não atualiza.
 - Desinstalar: menu da bandeja › **Desinstalar…** ou Configurações do Windows › Aplicativos. Tira o serviço,
   os nomes do `hosts` e os certificados.
 - Na primeira visita, digite o endereço com `https://` (o Chrome e o Edge tratam `cartilha.lab` sem `https://` como busca).
