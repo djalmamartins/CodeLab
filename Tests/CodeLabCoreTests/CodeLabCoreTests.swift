@@ -295,6 +295,7 @@ final class ProjectContainersTests: XCTestCase {
         XCTAssertTrue(yaml.contains("  agenda-escolar:\n    image: codelab-php:8.4\n    container_name: agenda-escolar"))
         XCTAssertTrue(yaml.contains("  blog:\n    image: codelab-php:8.1"))
         XCTAssertTrue(yaml.contains("working_dir: \"/Users/dj/Sites/agenda escolar\""))
+        XCTAssertTrue(yaml.contains("      - \"./generated/ca:/codelab/ca:ro\""), "Containers montam a CA local para confiar nos sites .lab.")
         XCTAssertEqual(ProjectContainers.composeFile(for: []).contains("services: {}"), true)
     }
 
