@@ -7,7 +7,8 @@ import Glibc
 /// liberados, como `status.cartilha.lab`, apontando esses nomes para o IP deste Mac.
 ///
 /// Como funciona:
-/// - O Apache ganha uma segunda entrada só para a rede (IP do Mac:80 → 8080 e :443 → 8443 no container).
+/// - O Apache ganha uma segunda entrada só para a rede (IP do Mac:47880 → 8080 e :47843 → 8443 no container).
+///   O CodeLab Connect do outro computador escuta nas 80/443 dele e repassa para essas portas.
 ///   Só os vhosts dos projetos liberados escutam em 8080/8443, então phpMyAdmin, Mailpit e projetos
 ///   não liberados continuam só neste Mac.
 /// - O app anuncia `_codelab._tcp` por Bonjour e responde numa porta própria (padrão 47801)
@@ -18,7 +19,10 @@ public enum LANShare {
     /// Portas do Apache dentro do container que só a rede usa.
     public static let containerHTTPPort = 8080
     public static let containerHTTPSPort = 8443
-    public static let protocolVersion = 1
+    /// Portas no IP do Mac (ver CodeLabSettings.lanHTTPPort).
+    public static let defaultLANHTTPPort = 47880
+    public static let defaultLANHTTPSPort = 47843
+    public static let protocolVersion = 2
 }
 
 // MARK: - Endereço deste Mac na rede
@@ -83,8 +87,12 @@ public struct LANShareManifest: Codable, Equatable, Sendable {
     /// Nome deste Mac, mostrado no cliente.
     public var server: String
     public var address: String?
+    /// Portas dos endereços (as do Mac: 80/443 ou as alternativas dos Ajustes). O cliente escuta nelas.
     public var httpPort: Int
     public var httpsPort: Int
+    /// Portas no IP do Mac para onde o cliente repassa as conexões.
+    public var lanHTTPPort: Int
+    public var lanHTTPSPort: Int
     /// Nomes que o cliente aponta para `address` no arquivo hosts.
     public var hosts: [String]
     /// Projetos liberados, para o cliente mostrar a lista com links.
@@ -97,12 +105,15 @@ public struct LANShareManifest: Codable, Equatable, Sendable {
         public var url: String
     }
 
-    public init(server: String, address: String?, httpPort: Int, httpsPort: Int, hosts: [String],
-                projects: [SharedProject], certificateAuthority: String?) {
+    public init(server: String, address: String?, httpPort: Int, httpsPort: Int,
+                lanHTTPPort: Int = LANShare.defaultLANHTTPPort, lanHTTPSPort: Int = LANShare.defaultLANHTTPSPort,
+                hosts: [String], projects: [SharedProject], certificateAuthority: String?) {
         self.server = server
         self.address = address
         self.httpPort = httpPort
         self.httpsPort = httpsPort
+        self.lanHTTPPort = lanHTTPPort
+        self.lanHTTPSPort = lanHTTPSPort
         self.hosts = hosts
         self.projects = projects
         self.certificateAuthority = certificateAuthority
@@ -128,6 +139,7 @@ public struct LANShareManifest: Codable, Equatable, Sendable {
                                                              httpPort: settings.httpPort, httpsPort: settings.httpsPort))
         }
         return LANShareManifest(server: server, address: address, httpPort: settings.httpPort, httpsPort: settings.httpsPort,
+                                lanHTTPPort: settings.effectiveLANHTTPPort, lanHTTPSPort: settings.effectiveLANHTTPSPort,
                                 hosts: hosts, projects: list, certificateAuthority: certificateAuthority)
     }
 }

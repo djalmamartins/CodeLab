@@ -18,6 +18,8 @@ type Manifest struct {
 	Address              string          `json:"address,omitempty"`
 	HTTPPort             int             `json:"httpPort"`
 	HTTPSPort            int             `json:"httpsPort"`
+	LANHTTPPort          int             `json:"lanHTTPPort,omitempty"`
+	LANHTTPSPort         int             `json:"lanHTTPSPort,omitempty"`
 	Hosts                []string        `json:"hosts"`
 	Projects             []SharedProject `json:"projects"`
 	CertificateAuthority string          `json:"certificateAuthority,omitempty"`

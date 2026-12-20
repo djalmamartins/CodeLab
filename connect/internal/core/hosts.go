@@ -32,7 +32,7 @@ func RenderBlock(entries []Entry) string {
 	current := ""
 	for _, e := range entries {
 		host := strings.ToLower(strings.TrimSpace(e.Host))
-		if host == "" || seen[host] || !ValidHost(host) || !ValidIPv4(e.Address) {
+		if host == "" || seen[host] || !ValidHost(host) || !(ValidIPv4(e.Address) || IsCodeLabLoopback(e.Address)) {
 			continue
 		}
 		seen[host] = true

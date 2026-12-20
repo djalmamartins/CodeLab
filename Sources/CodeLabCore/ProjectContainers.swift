@@ -3,7 +3,7 @@ import Foundation
 /// Cada projeto roda num container de PHP próprio, com o nome do projeto (o nome da pasta).
 /// Este arquivo gera generated/projects.compose.yaml a partir da lista de projetos.
 public enum ProjectContainers {
-    /// Entrada da rede local: o Docker publica IP do Mac:80/443 → 8080/8443 do Apache.
+    /// Entrada da rede local: o Docker publica IP do Mac:47880/47843 → 8080/8443 do Apache.
     public struct LANBinding: Equatable, Sendable {
         public var address: String
         public var httpPort: Int

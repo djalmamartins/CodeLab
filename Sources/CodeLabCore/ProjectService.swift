@@ -82,7 +82,7 @@ public final class ProjectService: @unchecked Sendable {
     /// Com o compartilhamento ligado, a entrada da rede no Apache; sem ele (ou sem rede), nada.
     var lanBinding: ProjectContainers.LANBinding? {
         guard settings.isLANSharingEnabled, lanBlockedReason == nil, let address = lanAddress else { return nil }
-        return .init(address: address, httpPort: settings.httpPort, httpsPort: settings.httpsPort)
+        return .init(address: address, httpPort: settings.effectiveLANHTTPPort, httpsPort: settings.effectiveLANHTTPSPort)
     }
 
     /// Por que o Docker recusou publicar o Apache no IP da rede (ex.: Docker Desktop sem
@@ -95,7 +95,7 @@ public final class ProjectService: @unchecked Sendable {
         guard settings.isLANSharingEnabled, let address = lanAddress, let dockerPath = docker.dockerPath else { return nil }
         // Já publicado (compartilhamento ligado e funcionando): nada a testar, as portas estão em uso pelo próprio Apache.
         if let ports = try? await runner.run(dockerPath, ["port", "codelab-httpd-1"]), ports.succeeded,
-           ports.stdout.contains("\(address):\(settings.httpPort)") {
+           ports.stdout.contains("\(address):\(settings.effectiveLANHTTPPort)") {
             return nil
         }
         guard let image = try? await runner.run(dockerPath, ["inspect", "codelab-httpd-1", "--format", "{{.Image}}"]),
@@ -104,20 +104,18 @@ public final class ProjectService: @unchecked Sendable {
         guard !imageID.isEmpty else { return nil }
         let check = try? await runner.run(dockerPath, [
             "run", "--rm", "--name", "codelab-lan-check", "--entrypoint", "true",
-            "-p", "\(address):\(settings.httpPort):80", "-p", "\(address):\(settings.httpsPort):443", imageID,
+            "-p", "\(address):\(settings.effectiveLANHTTPPort):80", "-p", "\(address):\(settings.effectiveLANHTTPSPort):443", imageID,
         ])
         guard let check, !check.succeeded else { return nil }
-        return Self.lanPortProblem(check.combinedOutput, address: address)
+        return Self.lanPortProblem(check.combinedOutput, address: address,
+                                   ports: "\(settings.effectiveLANHTTPPort)/\(settings.effectiveLANHTTPSPort)")
     }
 
-    static func lanPortProblem(_ output: String, address: String) -> String {
-        if output.contains("privileged port") {
-            return "O Docker Desktop não deixa usar as portas 80/443 no IP da rede (\(address)). Ligue em Docker Desktop › Settings › Advanced › \"Allow privileged port forwarding to external machines\", aplique e tente de novo."
-        }
+    static func lanPortProblem(_ output: String, address: String, ports: String) -> String {
         if output.contains("address already in use") || output.contains("port is already allocated") {
-            return "Outro programa já usa as portas 80/443 no IP \(address). Feche-o e tente de novo."
+            return "Outro programa já usa as portas \(ports) deste Mac. Feche-o e tente de novo."
         }
-        return "O Docker não conseguiu abrir as portas no IP da rede (\(address)): \(output.trimmingCharacters(in: .whitespacesAndNewlines).suffix(300))"
+        return "O Docker não conseguiu abrir as portas \(ports) no IP da rede (\(address)): \(output.trimmingCharacters(in: .whitespacesAndNewlines).suffix(300))"
     }
 
     /// O vhost do projeto escuta na rede só com o compartilhamento ligado e o projeto liberado.

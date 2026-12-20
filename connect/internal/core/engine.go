@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -57,6 +58,8 @@ type Engine struct {
 	Store    Store
 	Device   string
 	Discover func(ctx context.Context, wait time.Duration) ([]Found, error)
+	// Ponte das 80/443 locais para as portas da rede do Mac. nil nos testes que não precisam.
+	Forward *Forwarder
 	// Falhas seguidas antes de tirar os nomes do hosts (evita piscar num soluço do Wi-Fi).
 	GraceMisses int
 	OnChange    func(Status)
@@ -112,7 +115,8 @@ func (e *Engine) Sync(ctx context.Context) Status {
 	var statuses []ServerStatus
 	changed := false
 	anyOnline := false
-	for _, srv := range e.state.Servers {
+	var routes []Route
+	for index, srv := range e.state.Servers {
 		st := ServerStatus{Name: srv.Name, Address: srv.Address, Unpaired: srv.Unpaired}
 		if srv.Unpaired {
 			st.Problem = ErrUnpaired.Error()
@@ -149,15 +153,26 @@ func (e *Engine) Sync(ctx context.Context) Status {
 		st.Online = err == nil
 		// Nomes ficam enquanto o Mac responde, ou por poucas tentativas depois que ele some.
 		if srv.Manifest != nil && !srv.Unpaired && e.misses[srv.Name] < e.GraceMisses {
-			target := srv.Manifest.Address
-			if !ValidIPv4(target) {
-				target = srv.Address
+			m := srv.Manifest
+			macIP := m.Address
+			if !ValidIPv4(macIP) {
+				macIP = srv.Address
 			}
-			for _, h := range srv.Manifest.Hosts {
+			target := macIP
+			if m.LANHTTPPort > 0 && m.LANHTTPSPort > 0 {
+				// Ponte local: nomes → 127.77.0.N; 127.77.0.N:80/443 → Mac:47880/47843.
+				local := LoopbackFor(index)
+				target = local
+				routes = append(routes,
+					Route{Listen: net.JoinHostPort(local, strconv.Itoa(orDefault(m.HTTPPort, 80))), Target: net.JoinHostPort(macIP, strconv.Itoa(m.LANHTTPPort)), Server: srv.Name},
+					Route{Listen: net.JoinHostPort(local, strconv.Itoa(orDefault(m.HTTPSPort, 443))), Target: net.JoinHostPort(macIP, strconv.Itoa(m.LANHTTPSPort)), Server: srv.Name},
+				)
+			}
+			for _, h := range m.Hosts {
 				entries = append(entries, Entry{Address: target, Host: h, Server: srv.Name})
 			}
-			st.Projects = srv.Manifest.Projects
-			st.Hosts = srv.Manifest.Hosts
+			st.Projects = m.Projects
+			st.Hosts = m.Hosts
 		}
 		statuses = append(statuses, st)
 	}
@@ -169,6 +184,13 @@ func (e *Engine) Sync(ctx context.Context) Status {
 	if e.inactive {
 		// App da bandeja fechado: nomes fora do hosts, pareamento guardado.
 		entries = nil
+		routes = nil
+	}
+	if e.Forward != nil {
+		for listen, err := range e.Forward.Apply(routes) {
+			_, port, _ := net.SplitHostPort(listen)
+			problem = fmt.Sprintf("A porta %s deste computador está em uso por outro programa (IIS, XAMPP, Skype…). Feche-o para os endereços .lab abrirem. (%v)", port, err)
+		}
 	}
 	if err := e.applyHosts(entries); err != nil {
 		problem = "Não deu para atualizar o arquivo hosts: " + err.Error()
@@ -407,6 +429,9 @@ func (e *Engine) Uninstall() error {
 	}
 	e.state.Servers = nil
 	_ = e.Store.Save(e.state)
+	if e.Forward != nil {
+		e.Forward.Close()
+	}
 	return e.applyHosts(nil)
 }
 
@@ -430,6 +455,9 @@ func (e *Engine) SetActive(active bool) bool {
 	e.inactive = !active
 	if !active {
 		_ = e.applyHosts(nil)
+		if e.Forward != nil {
+			e.Forward.Close()
+		}
 	}
 	return true
 }
@@ -439,4 +467,11 @@ func (e *Engine) Active() bool {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	return !e.inactive
+}
+
+func orDefault(v, d int) int {
+	if v == 0 {
+		return d
+	}
+	return v
 }

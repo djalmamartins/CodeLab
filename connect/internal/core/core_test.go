@@ -239,3 +239,88 @@ func TestPairSyncLeaveNetworkAndUnpair(t *testing.T) {
 		t.Fatalf("remoção incompleta: cas=%v", sys.cas)
 	}
 }
+
+func TestForwarderBridgesToTheMac(t *testing.T) {
+	// "Mac": responde com o que recebe, prefixado.
+	mac, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer mac.Close()
+	go func() {
+		for {
+			c, err := mac.Accept()
+			if err != nil {
+				return
+			}
+			go func(c net.Conn) {
+				defer c.Close()
+				buf := make([]byte, 64)
+				n, _ := c.Read(buf)
+				c.Write(append([]byte("mac:"), buf[:n]...))
+			}(c)
+		}
+	}()
+
+	fw := &Forwarder{}
+	listen := "127.77.0.1:18443"
+	if errs := fw.Apply([]Route{{Listen: listen, Target: mac.Addr().String()}}); len(errs) > 0 {
+		t.Fatal(errs)
+	}
+	conn, err := net.Dial("tcp", listen)
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn.Write([]byte("oi"))
+	buf := make([]byte, 64)
+	n, _ := conn.Read(buf)
+	conn.Close()
+	if string(buf[:n]) != "mac:oi" {
+		t.Fatalf("ponte devolveu %q", buf[:n])
+	}
+	// Porta ocupada vira erro, não pânico.
+	other := &Forwarder{}
+	if errs := other.Apply([]Route{{Listen: listen, Target: "x:1"}}); errs[listen] == nil {
+		t.Fatal("deveria acusar porta em uso")
+	}
+	fw.Close()
+	if _, err := net.DialTimeout("tcp", listen, time.Second); err == nil {
+		t.Fatal("deveria ter fechado")
+	}
+}
+
+func TestEngineUsesLoopbackBridgeWhenMacSendsLANPorts(t *testing.T) {
+	manifest := &Manifest{Server: "Mac", HTTPPort: 18080, HTTPSPort: 18443, LANHTTPPort: 47880, LANHTTPSPort: 47843,
+		Hosts: []string{"cartilha.lab"}}
+	server, _ := fakeCodeLab(t, manifest, "111111")
+	defer server.Close()
+	host, portText, _ := net.SplitHostPort(strings.TrimPrefix(server.URL, "http://"))
+	port, _ := strconv.Atoi(portText)
+	allowLoopbackForTests = true
+	defer func() { allowLoopbackForTests = false }()
+
+	sys := &fakeSys{}
+	fw := &Forwarder{}
+	defer fw.Close()
+	engine := &Engine{Sys: sys, Store: Store{Path: filepath.Join(t.TempDir(), "s.json")}, Device: "PC", Forward: fw}
+	if err := engine.Pair(context.Background(), host, port, "111111"); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(sys.hosts, "127.77.0.1\tcartilha.lab") {
+		t.Fatalf("hosts deveria apontar para a ponte:\n%s", sys.hosts)
+	}
+	fw.mu.Lock()
+	got := map[string]string{}
+	for l, f := range fw.listeners {
+		got[l] = f.currentTarget()
+	}
+	fw.mu.Unlock()
+	if got["127.77.0.1:18443"] != "127.0.0.1:47843" || got["127.77.0.1:18080"] != "127.0.0.1:47880" {
+		t.Fatalf("rotas erradas: %v", got)
+	}
+	// Bandeja fechada: ponte fecha.
+	engine.SetActive(false)
+	if _, err := net.DialTimeout("tcp", "127.77.0.1:18443", time.Second); err == nil {
+		t.Fatal("ponte deveria fechar com o app desligado")
+	}
+}

@@ -63,6 +63,7 @@ func newEngine() *core.Engine {
 		Store:    core.Store{Path: filepath.Join(dataDir(), "state.json")},
 		Device:   host,
 		Discover: core.Discover,
+		Forward:  &core.Forwarder{},
 	}
 }
 

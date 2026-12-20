@@ -210,7 +210,7 @@ final class PrivilegedPortRunner: CommandRunning, @unchecked Sendable {
         switch arguments.first {
         case "inspect": return CommandResult(exitCode: 0, stdout: "sha256:abc\n", stderr: "")
         case "run":
-            return CommandResult(exitCode: 125, stdout: "", stderr: "docker: Error response from daemon: ports are not available: exposing port TCP 192.168.0.15:443 -> 127.0.0.1:0: Cannot bind privileged port 443 on 192.168.0.15.")
+            return CommandResult(exitCode: 125, stdout: "", stderr: "docker: Error response from daemon: ports are not available: exposing port TCP 192.168.0.15:47880 -> 127.0.0.1:0: listen tcp4 192.168.0.15:47880: bind: address already in use")
         default: return CommandResult(exitCode: 1, stdout: "", stderr: "")
         }
     }
@@ -241,19 +241,51 @@ final class LANSharingSafetyTests: XCTestCase {
             _ = try await service.setLANSharing(true)
             XCTFail("deveria recusar")
         } catch {
-            XCTAssertTrue(error.localizedDescription.contains("Allow privileged port forwarding"), error.localizedDescription)
+            XCTAssertTrue(error.localizedDescription.contains("Outro programa já usa as portas 47880/47843"), error.localizedDescription)
             XCTAssertTrue(error.localizedDescription.contains("Nada mudou"))
         }
         XCTAssertFalse(service.settings.isLANSharingEnabled)
         XCTAssertNil(service.lanBinding)
         XCTAssertFalse(runner.recorded.contains { $0.first == "compose" }, "não pode mexer no ambiente")
         let run = try XCTUnwrap(runner.recorded.first { $0.first == "run" })
-        XCTAssertTrue(run.contains("192.168.0.15:443:443"))
+        XCTAssertTrue(run.contains("192.168.0.15:47843:443"))
+        XCTAssertTrue(run.contains("192.168.0.15:47880:80"))
         XCTAssertTrue(run.contains("--rm"))
     }
 
     func testPortProblemMessages() {
-        XCTAssertTrue(ProjectService.lanPortProblem("port is already allocated", address: "10.0.0.10").contains("Outro programa"))
-        XCTAssertTrue(ProjectService.lanPortProblem("Cannot bind privileged port 80", address: "10.0.0.10").contains("Docker Desktop"))
+        XCTAssertTrue(ProjectService.lanPortProblem("port is already allocated", address: "10.0.0.10", ports: "47880/47843").contains("Outro programa"))
+        XCTAssertTrue(ProjectService.lanPortProblem("boom", address: "10.0.0.10", ports: "47880/47843").contains("10.0.0.10"))
+    }
+}
+
+final class MessagePartsTests: XCTestCase {
+    func testHumanMessageWithAdvice() {
+        let parts = MessageParts("O Docker Desktop não deixa usar as portas 80/443 no IP da rede (10.0.0.10). Ligue em Docker Desktop › Settings.\n\nNada mudou: o compartilhamento continua desligado.")
+        XCTAssertEqual(parts.title, "O Docker Desktop não deixa usar as portas 80/443 no IP da rede (10.0.0.10).")
+        XCTAssertEqual(parts.summary, "Ligue em Docker Desktop › Settings.\nNada mudou: o compartilhamento continua desligado.")
+        XCTAssertNil(parts.details)
+    }
+
+    func testDockerOutputGoesToDetails() {
+        let output = """
+         Container codelab-db-1 Running
+         Container mvs Recreate
+         Container mvs Error response from daemon: Conflict. The container name "/e064f0d7642f_mvs" is already in use.
+        Error response from daemon: Conflict. The container name "/e064f0d7642f_mvs" is already in use.
+        """
+        let parts = MessageParts(output)
+        XCTAssertEqual(parts.title, "O comando falhou")
+        XCTAssertTrue(parts.summary?.hasPrefix("Error response from daemon: Conflict.") == true)
+        XCTAssertTrue(parts.details?.contains("codelab-db-1") == true)
+
+        let mixed = MessageParts("Não foi possível criar o banco loja_db.\n" + output)
+        XCTAssertEqual(mixed.title, "Não foi possível criar o banco loja_db.")
+        XCTAssertNil(mixed.summary)
+        XCTAssertNotNil(mixed.details)
+
+        let inline = MessageParts("O Docker não conseguiu abrir as portas: docker: Error response from daemon: ports are not available")
+        XCTAssertEqual(inline.title, "O Docker não conseguiu abrir as portas.")
+        XCTAssertTrue(inline.details?.contains("ports are not available") == true)
     }
 }

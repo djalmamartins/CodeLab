@@ -123,8 +123,14 @@ Um Windows (ou outro computador) na **mesma rede** do Mac pode abrir os projetos
 
 Como funciona e o que fica protegido:
 
-- O Apache ganha as portas 8080/8443, publicadas **só no IP do Mac na rede local** (nunca em `0.0.0.0`), e só
-  os projetos liberados escutam nelas. phpMyAdmin, Mailpit, MariaDB e os projetos não liberados respondem 403 pela rede.
+- O Apache ganha uma entrada só para a rede, publicada **só no IP do Mac** nas portas 47880 (HTTP) e 47843 (HTTPS),
+  nunca em `0.0.0.0`. Só os projetos liberados escutam nela; phpMyAdmin, Mailpit, MariaDB e os projetos não
+  liberados respondem 403 pela rede. (As 80/443 do Mac não servem: o Docker Desktop já as ocupa para o `127.0.0.1`.)
+  Antes de publicar, o CodeLab testa as portas com um container descartável; se o Docker recusar, avisa e não mexe no Apache.
+- No Windows, o CodeLab Connect faz a ponte: os nomes `.lab` apontam para `127.77.0.1` (um endereço local por Mac
+  pareado) e o app repassa as portas 80/443 desse endereço para 47880/47843 do Mac, sem abrir o HTTPS. Para o
+  navegador, o endereço continua `https://status.cartilha.lab`, sem porta. Se outro programa ocupar a 80 ou a 443
+  do Windows (IIS, XAMPP), o painel avisa.
 - O app do Mac anuncia `_codelab._tcp` por Bonjour e responde na porta 47801 só a quem pareou com o código
   (5 tentativas erradas invalidam o código). Ajustes › Rede local mostra os computadores pareados e tem **Remover**.
 - O Windows recebe a lista de nomes e o certificado raiz público do mkcert (a chave nunca sai do Mac) e põe os nomes
