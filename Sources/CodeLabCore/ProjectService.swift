@@ -60,12 +60,14 @@ public final class ProjectService: @unchecked Sendable {
     /// Sobe o ambiente inteiro, com um container por projeto, e reaplica as configurações.
     public func startEnvironment() async throws -> ApplyReport {
         try writeProjectsCompose()
+        await copyCertificateAuthority()
         try await docker.start()
         return try await syncAll()
     }
 
     public func writeProjectsCompose() throws {
         try FileManager.default.createDirectory(at: paths.sitesDirectory.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: paths.caDirectory, withIntermediateDirectories: true)
         try ProjectContainers.composeFile(for: projects)
             .write(to: docker.projectsComposeFile, atomically: true, encoding: .utf8)
     }
@@ -290,6 +292,7 @@ public final class ProjectService: @unchecked Sendable {
         }
         try await writeServicesConfiguration()
         try writeProjectsCompose()
+        await copyCertificateAuthority()
         guard await docker.isApacheRunning() else {
             report.warnings.append("O ambiente está parado. Os sites passam a responder quando você iniciar o ambiente.")
             return report
@@ -307,6 +310,18 @@ public final class ProjectService: @unchecked Sendable {
             }
         }
         return report
+    }
+
+    /// Copia só o certificado público da CA local (nunca a chave) para generated/ca. Sem mkcert ou sem CA, não faz nada:
+    /// os containers seguem funcionando, só não confiam nos sites .lab.
+    public func copyCertificateAuthority() async {
+        guard let root = try? await certificates.caRoot() else { return }
+        let source = root.appendingPathComponent("rootCA.pem")
+        let target = paths.caDirectory.appendingPathComponent("rootCA.pem")
+        guard let data = try? Data(contentsOf: source) else { return }
+        if (try? Data(contentsOf: target)) == data { return }
+        try? FileManager.default.createDirectory(at: paths.caDirectory, withIntermediateDirectories: true)
+        try? data.write(to: target, options: .atomic)
     }
 
     public func createDatabase(for project: Project) async throws {

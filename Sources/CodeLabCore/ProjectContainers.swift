@@ -30,6 +30,8 @@ public enum ProjectContainers {
                 "    working_dir: \(yamlQuoted(project.path))",
                 "    volumes:",
                 "      - \(yamlQuoted("${CODELAB_PROJECTS_ROOT}:${CODELAB_PROJECTS_ROOT}"))",
+                // Autoridade certificadora local (só o rootCA.pem): o container confia nos sites .lab.
+                "      - \(yamlQuoted("./generated/ca:/codelab/ca:ro"))",
                 "    environment:",
                 "      CODELAB_PROJECT: \(project.name)",
                 "      CODELAB_DB_ROOT_PASSWORD: \(yamlQuoted("${CODELAB_DB_ROOT_PASSWORD:-root}"))",

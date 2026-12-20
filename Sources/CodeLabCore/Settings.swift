@@ -82,6 +82,8 @@ public struct CodeLabPaths: Sendable {
     public var settingsFile: URL { supportDirectory.appendingPathComponent("settings.json") }
     public var sitesDirectory: URL { environmentDirectory.appendingPathComponent("generated/sites", isDirectory: true) }
     public var certsDirectory: URL { environmentDirectory.appendingPathComponent("generated/certs", isDirectory: true) }
+    /// Cópia do rootCA.pem do mkcert, montada nos containers de PHP para eles confiarem nos sites .lab.
+    public var caDirectory: URL { environmentDirectory.appendingPathComponent("generated/ca", isDirectory: true) }
     public var logsDirectory: URL { environmentDirectory.appendingPathComponent("generated/logs", isDirectory: true) }
 }
 
