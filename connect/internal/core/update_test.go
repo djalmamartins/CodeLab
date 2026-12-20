@@ -68,14 +68,18 @@ func TestCheckAndDownloadUpdate(t *testing.T) {
 	DownloadPrefix = srv.URL
 
 	dest := filepath.Join(t.TempDir(), "new.exe")
-	if err := DownloadUpdate(ctx, srv.Client(), u, dest); err != nil {
+	var last float64
+	if err := DownloadUpdate(ctx, srv.Client(), u, dest, func(f float64) { last = f }); err != nil {
 		t.Fatal(err)
+	}
+	if last != 1 {
+		t.Fatalf("progresso final = %v", last)
 	}
 	if data, _ := os.ReadFile(dest); string(data) != string(exe) {
 		t.Fatal("conteúdo errado")
 	}
 	u.URL = srv.URL + "/bad"
-	if err := DownloadUpdate(ctx, srv.Client(), u, dest); err == nil {
+	if err := DownloadUpdate(ctx, srv.Client(), u, dest, nil); err == nil {
 		t.Fatal("SHA-256 diferente deveria falhar")
 	}
 	if _, err := os.Stat(dest); !os.IsNotExist(err) {

@@ -138,11 +138,30 @@ public struct LANShareManifest: Codable, Equatable, Sendable {
         public var url: String
         /// Endereços dos subdomínios e domínios extras do projeto (https://status.cartilha.lab…).
         public var subdomains: [String]?
+        /// Logins de teste (Connect 2.5.3+). `url` é o endereço onde cada um vale.
+        public var logins: [Login]?
 
-        public init(name: String, url: String, subdomains: [String]? = nil) {
+        public init(name: String, url: String, subdomains: [String]? = nil, logins: [Login]? = nil) {
             self.name = name
             self.url = url
             self.subdomains = subdomains
+            self.logins = logins
+        }
+    }
+
+    public struct Login: Codable, Equatable, Sendable {
+        public var label: String
+        public var url: String
+        public var user: String
+        public var password: String
+        public var note: String?
+
+        public init(label: String, url: String, user: String, password: String, note: String? = nil) {
+            self.label = label
+            self.url = url
+            self.user = user
+            self.password = password
+            self.note = note
         }
     }
 
@@ -174,7 +193,11 @@ public struct LANShareManifest: Codable, Equatable, Sendable {
             let found = SubdomainDiscovery.registered(for: project, in: projects, hosts: registered).map(\.host)
             let main = project.preferWWW == true ? "www.\(project.domain)" : project.domain
             var others: [String] = []
-            for host in [project.domain, "www.\(project.domain)"] + (project.extraDomains ?? []) + project.subdomainHosts + found
+            // Endereços dos logins de teste que são deste projeto (ex.: professor.cartilha.lab só pelo curinga).
+            let loginHosts = (project.testLogins ?? []).compactMap(\.host).filter { host in
+                host.hasSuffix(".\(project.domain)") || (project.extraDomains ?? []).contains(host)
+            }
+            for host in [project.domain, "www.\(project.domain)"] + (project.extraDomains ?? []) + project.subdomainHosts + found + loginHosts
             where !host.contains("*") && !hosts.contains(host) {
                 hosts.append(host)
                 if host != project.domain && host != "www.\(project.domain)" { others.append(host) }
@@ -183,8 +206,12 @@ public struct LANShareManifest: Codable, Equatable, Sendable {
             func url(_ host: String) -> String {
                 Project.address(host: host, secure: secure, httpPort: settings.httpPort, httpsPort: settings.httpsPort)
             }
+            let logins = (project.testLogins ?? []).map { login in
+                Login(label: login.label, url: url(login.host ?? main), user: login.user, password: login.password, note: login.note)
+            }
             list.append(SharedProject(name: project.name, url: url(main),
-                                      subdomains: others.isEmpty ? nil : others.sorted().map(url)))
+                                      subdomains: others.isEmpty ? nil : others.sorted().map(url),
+                                      logins: logins.isEmpty ? nil : logins))
         }
         return LANShareManifest(server: server, address: address, httpPort: settings.httpPort, httpsPort: settings.httpsPort,
                                 lanHTTPPort: settings.effectiveLANHTTPPort, lanHTTPSPort: settings.effectiveLANHTTPSPort,

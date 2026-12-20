@@ -36,4 +36,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name || inputs.tag }}
-        run: gh release upload "$TAG" dist/connect/*.exe --clobber
+        run: |
+          # Nome fixo para o primeiro download: .../releases/latest/download/CodeLabConnect-Setup.exe
+          cp "dist/connect/CodeLabConnect-${TAG#v}-windows-amd64.exe" dist/connect/CodeLabConnect-Setup.exe
+          cp "dist/connect/CodeLabConnect-${TAG#v}-windows-arm64.exe" dist/connect/CodeLabConnect-Setup-arm64.exe
+          gh release upload "$TAG" dist/connect/*.exe --clobber

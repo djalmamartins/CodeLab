@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 	"unsafe"
 
 	webview2 "github.com/jchv/go-webview2"
@@ -91,6 +92,19 @@ func runWindow(url string) error {
 	defer w.Destroy()
 	w.SetSize(480, 560, webview2.HintMin)
 	w.Navigate(url)
+	// Depois de uma atualização a bandeja reabre com outro endereço de painel: a janela segue o novo.
+	go func() {
+		current := url
+		for range time.Tick(2 * time.Second) {
+			data, err := os.ReadFile(panelFile())
+			next := strings.TrimSpace(string(data))
+			if err != nil || next == current || !strings.HasPrefix(next, "http://127.0.0.1:") {
+				continue
+			}
+			current = next
+			w.Dispatch(func() { w.Navigate(next) })
+		}
+	}()
 	w.Run()
 	return nil
 }

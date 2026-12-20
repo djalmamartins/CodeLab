@@ -74,7 +74,7 @@ struct MenuBarContent: View {
             NSApp.activate()
         }
         .keyboardShortcut("o")
-        Button("Sair do CodeLab") { NSApp.terminate(nil) }
+        Button("Sair do CodeLab") { AppQuit.now() }
             .keyboardShortcut("q")
     }
 

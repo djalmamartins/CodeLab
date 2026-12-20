@@ -38,7 +38,7 @@ func runTray(openAtStart bool) error {
 	writePanelFile(panel)
 
 	var mu sync.Mutex
-	var statusItem *systray.MenuItem
+	var statusItem, updateItem *systray.MenuItem
 	var projectItems []*systray.MenuItem
 	projectURLs := make([]string, maxProjectItems)
 
@@ -60,6 +60,21 @@ func runTray(openAtStart bool) error {
 		}
 		systray.SetTooltip(tip)
 		statusItem.SetTitle(text)
+		if up := st.Update; up != nil && up.Available != "" && core.NewerVersion(up.Available, Version) {
+			if up.Installing {
+				updateItem.SetTitle("Instalando a versão " + up.Available + "…")
+				updateItem.Disable()
+			} else {
+				updateItem.SetTitle("Atualizar para a versão " + up.Available + "…")
+				updateItem.Enable()
+			}
+			updateItem.Show()
+			if t := "CodeLab Connect: versão " + up.Available + " disponível"; len(t) <= 120 {
+				systray.SetTooltip(t)
+			}
+		} else {
+			updateItem.Hide()
+		}
 		i := 0
 		for _, s := range st.Servers {
 			if !s.Online {
@@ -128,6 +143,17 @@ func runTray(openAtStart bool) error {
 		title.Disable()
 		statusItem = systray.AddMenuItem("Procurando o CodeLab na rede…", "")
 		statusItem.Disable()
+		updateItem = systray.AddMenuItem("", "Baixar e instalar a versão nova do CodeLab Connect")
+		updateItem.Hide()
+		go func() {
+			for range updateItem.ClickedCh {
+				if err := backend.InstallUpdate(); err != nil {
+					showError(err)
+					continue
+				}
+				openPanel(panel) // o painel mostra o progresso
+			}
+		}()
 		systray.AddSeparator()
 		for i := 0; i < maxProjectItems; i++ {
 			item := systray.AddMenuItem("", "Abrir no navegador")
@@ -146,7 +172,7 @@ func runTray(openAtStart bool) error {
 		}
 		systray.AddSeparator()
 		panelItem := systray.AddMenuItem("Abrir painel…", "Parear com um Mac e ver os projetos")
-		rescan := systray.AddMenuItem("Procurar de novo", "Procurar o CodeLab na rede agora")
+		checkUpdate := systray.AddMenuItem("Procurar atualização", "Ver se há uma versão nova do CodeLab Connect")
 		startup := systray.AddMenuItemCheckbox("Abrir ao entrar no Windows", "Abrir o CodeLab Connect sozinho ao entrar no Windows", startupEnabled())
 		systray.AddSeparator()
 		remove := systray.AddMenuItem("Desinstalar…", "Remover o app, os nomes .lab e os certificados")
@@ -157,11 +183,32 @@ func runTray(openAtStart bool) error {
 				select {
 				case <-panelItem.ClickedCh:
 					openPanel(panel)
-				case <-rescan.ClickedCh:
-					statusItem.SetTitle("Procurando o CodeLab na rede…")
+				case <-checkUpdate.ClickedCh:
+					// Rescan também procura o Mac de novo e versão nova do app.
+					checkUpdate.SetTitle("Procurando atualização…")
+					checkUpdate.Disable()
 					_ = backend.Rescan()
-					time.Sleep(4 * time.Second)
+					time.Sleep(5 * time.Second)
 					refresh()
+					checkUpdate.SetTitle("Procurar atualização")
+					checkUpdate.Enable()
+					st, err := backend.Status()
+					switch {
+					case err != nil:
+						showError(err)
+					case st.Update != nil && st.Update.Error != "":
+						showError(fmt.Errorf("não deu para procurar atualização: %s", st.Update.Error))
+					case st.Update != nil && core.NewerVersion(st.Update.Available, Version):
+						if confirm("A versão " + st.Update.Available + " do CodeLab Connect está disponível (você tem a " + Version + "). Atualizar agora?") {
+							if err := backend.InstallUpdate(); err != nil {
+								showError(err)
+							} else {
+								openPanel(panel)
+							}
+						}
+					default:
+						showInfo("Você já está na versão mais recente do CodeLab Connect (" + Version + ").")
+					}
 				case <-startup.ClickedCh:
 					want := !startup.Checked()
 					if err := setStartup(want); err != nil {

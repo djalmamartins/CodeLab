@@ -208,6 +208,13 @@ func launch() error {
 	running := strings.EqualFold(filepath.Clean(exe), filepath.Clean(installedExe()))
 	if !serviceInstalled() || !fileExists(installedExe()) || (!running && !sameFile(exe, installedExe())) {
 		first := !serviceInstalled()
+		if first && !confirm("Instalar o CodeLab Connect neste computador?\n\n"+
+			"Ele abre os projetos que o CodeLab do Mac liberou na rede local (endereços .lab), só dentro da sua rede "+
+			"e só enquanto o ícone estiver na bandeja.\n\n"+
+			"Vai para Arquivos de Programas, com atalhos na Área de Trabalho e no menu Iniciar. "+
+			"O Windows pede a permissão de administrador uma vez.") {
+			return nil
+		}
 		if err := elevate("--install --user " + syscall.EscapeArg(currentUser())); err != nil {
 			return err
 		}
@@ -321,7 +328,40 @@ func runInstall(who string) error {
 		"program="+installedExe(), "protocol=UDP", "localport=5353", "profile=private,domain").Run()
 
 	registerUninstall()
+	createShortcuts()
 	return nil
+}
+
+// MARK: - Atalhos (Área de Trabalho e menu Iniciar, para todos os usuários)
+
+func shortcutPaths() []string {
+	return []string{
+		filepath.Join(os.Getenv("PUBLIC"), "Desktop", appName+".lnk"),
+		filepath.Join(os.Getenv("ProgramData"), `Microsoft\Windows\Start Menu\Programs`, appName+".lnk"),
+	}
+}
+
+// createShortcuts usa o WScript.Shell do próprio Windows (via PowerShell) para criar os .lnk.
+func createShortcuts() {
+	quote := func(v string) string { return "'" + strings.ReplaceAll(v, "'", "''") + "'" }
+	var script strings.Builder
+	script.WriteString("$s = New-Object -ComObject WScript.Shell; ")
+	for _, link := range shortcutPaths() {
+		script.WriteString(fmt.Sprintf("$l = $s.CreateShortcut(%s); $l.TargetPath = %s; $l.WorkingDirectory = %s; "+
+			"$l.IconLocation = %s; $l.Description = %s; $l.Save(); ",
+			quote(link), quote(installedExe()), quote(installDir()), quote(installedExe()+",0"),
+			quote("Abrir os projetos .lab do CodeLab do Mac")))
+	}
+	_ = hidden("powershell", "-NoProfile", "-NonInteractive", "-Command", script.String()).Run()
+	_ = os.WriteFile(shortcutsMarker(), []byte(Version), 0o644)
+}
+
+func shortcutsMarker() string { return filepath.Join(dataDir(), "shortcuts-created") }
+
+func removeShortcuts() {
+	for _, link := range shortcutPaths() {
+		_ = os.Remove(link)
+	}
 }
 
 // prepareDataDir: pasta só do sistema e dos administradores (guarda os acessos aos Macs);
@@ -507,6 +547,7 @@ func runUninstall() error {
 	stopOtherInstances()
 	_ = hidden("netsh", "advfirewall", "firewall", "delete", "rule", "name="+firewallRule).Run()
 	_ = registry.DeleteKey(registry.LOCAL_MACHINE, uninstallKy)
+	removeShortcuts()
 	_ = os.RemoveAll(dataDir())
 	removeUserParts()
 	// O .exe em uso não pode ser apagado agora: apaga a pasta alguns segundos depois.
@@ -681,77 +722,92 @@ func copyFile(from, to string) error {
 
 // MARK: - Atualização automática
 
-const (
-	updateFirstCheck = time.Minute
-	updateEvery      = time.Hour
-)
+// Uma procura um minuto depois de o serviço ligar (dá tempo de a rede subir).
+const updateFirstCheck = time.Minute
 
 var updateHTTP = &http.Client{Timeout: 2 * time.Minute}
 
-// autoUpdate procura versão nova logo depois de ligar, a cada hora e no "Procurar de novo". Quando acha, baixa,
-// confere o SHA-256, troca o .exe instalado e avisa em `updated`.
+// autoUpdate procura versão nova uma vez, um minuto depois de ligar (ao entrar no Windows), e no
+// "Procurar atualização". Não fica procurando o tempo todo. Só avisa
+// (o painel e o menu mostram "Atualizar"). Quando o usuário manda instalar, baixa mostrando o progresso,
+// confere o SHA-256, troca o .exe instalado e avisa em `updated` para o serviço se reiniciar.
 func autoUpdate(ctx context.Context, updated chan<- struct{}) {
 	if Version == "dev" {
 		return
 	}
 	exe, err := os.Executable()
 	if err != nil || !strings.EqualFold(filepath.Clean(exe), filepath.Clean(installedExe())) {
-		lastUpdate.set("", fmt.Errorf("só a cópia instalada em %s se atualiza (esta é %s)", installDir(), exe))
+		lastUpdate.checked("", fmt.Errorf("só a cópia instalada em %s se atualiza (esta é %s)", installDir(), exe))
 		return
 	}
-	wait := updateFirstCheck
+	var found *core.Update
+	check := func() {
+		c, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		u, err := core.CheckUpdate(c, updateHTTP, core.ReleasesURL, Version, runtime.GOARCH)
+		if err != nil {
+			lastUpdate.checked("", err)
+			return
+		}
+		found = u
+		if u == nil {
+			lastUpdate.checked("", nil)
+		} else {
+			lastUpdate.checked(u.Version, nil)
+		}
+	}
+	timer := time.NewTimer(updateFirstCheck)
+	defer timer.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(wait):
+		case <-timer.C:
+			check() // uma vez ao ligar; depois só no "Procurar atualização"
 		case <-checkUpdateNow:
-		}
-		wait = updateEvery
-		latest, err := updateOnce(ctx)
-		if errors.Is(err, errNoUpdate) {
-			lastUpdate.set(Version, nil)
-			continue
-		}
-		lastUpdate.set(latest, err)
-		if err == nil {
+			check()
+		case <-installUpdateNow:
+			if found == nil {
+				check()
+			}
+			if found == nil {
+				continue
+			}
+			if err := installUpdate(ctx, found); err != nil {
+				lastUpdate.installing("", 0, err)
+				continue
+			}
+			lastUpdate.installing("Reiniciando", 1, nil)
 			close(updated)
 			return
 		}
 	}
 }
 
-var errNoUpdate = errors.New("sem versão nova")
-
-func updateOnce(ctx context.Context) (string, error) {
-	check, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
-	u, err := core.CheckUpdate(check, updateHTTP, core.ReleasesURL, Version, runtime.GOARCH)
-	if err != nil {
-		return "", err
-	}
-	if u == nil {
-		return "", errNoUpdate
-	}
+func installUpdate(ctx context.Context, u *core.Update) error {
+	lastUpdate.installing("Baixando", 0, nil)
 	download := filepath.Join(dataDir(), "update.exe")
-	if err := core.DownloadUpdate(ctx, updateHTTP, u, download); err != nil {
-		return u.Version, err
+	if err := core.DownloadUpdate(ctx, updateHTTP, u, download, func(f float64) {
+		lastUpdate.installing("Baixando", f, nil)
+	}); err != nil {
+		return err
 	}
 	defer os.Remove(download)
+	lastUpdate.installing("Instalando", 1, nil)
 	// Um .exe em uso não pode ser apagado, mas pode ser renomeado: o atual vira .old e o novo
 	// entra no lugar. Se a cópia falhar, o antigo volta.
 	target := installedExe()
 	old := target + ".old"
 	_ = os.Remove(old)
 	if err := os.Rename(target, old); err != nil {
-		return u.Version, err
+		return err
 	}
 	if err := copyFile(download, target); err != nil {
 		_ = os.Remove(target)
 		_ = os.Rename(old, target)
-		return u.Version, err
+		return err
 	}
-	return u.Version, nil
+	return nil
 }
 
 // afterUpdate roda quando o serviço liga: tira o .exe antigo (se nada mais o usa), atualiza a
@@ -759,6 +815,10 @@ func updateOnce(ctx context.Context) (string, error) {
 func afterUpdate() {
 	_ = os.Remove(installedExe() + ".old")
 	registerUninstall()
+	// Instalações de antes dos atalhos ganham os atalhos uma vez (se o usuário apagar depois, não voltam).
+	if !fileExists(shortcutsMarker()) {
+		createShortcuts()
+	}
 	m, err := mgr.Connect()
 	if err != nil {
 		return
@@ -775,9 +835,9 @@ func afterUpdate() {
 	}, 86400)
 }
 
-// startUpdatedTray abre a bandeja com o .exe instalado (a versão nova).
+// startUpdatedTray abre a bandeja com o .exe instalado (a versão nova), já com o painel.
 func startUpdatedTray() error {
-	cmd := exec.Command(installedExe(), "--tray")
+	cmd := exec.Command(installedExe(), "--tray", "--open")
 	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.DETACHED_PROCESS}
 	return cmd.Start()
 }

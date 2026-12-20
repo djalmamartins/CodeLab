@@ -90,7 +90,8 @@ func CheckUpdate(ctx context.Context, client *http.Client, url, current, arch st
 }
 
 // DownloadUpdate grava o .exe em dest e confere o SHA-256. Se não bater, apaga e devolve erro.
-func DownloadUpdate(ctx context.Context, client *http.Client, u *Update, dest string) error {
+// progress (opcional) recebe a fração baixada, de 0 a 1.
+func DownloadUpdate(ctx context.Context, client *http.Client, u *Update, dest string, progress func(float64)) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.URL, nil)
 	if err != nil {
 		return err
@@ -109,7 +110,12 @@ func DownloadUpdate(ctx context.Context, client *http.Client, u *Update, dest st
 		return err
 	}
 	hash := sha256.New()
-	n, err := io.Copy(io.MultiWriter(f, hash), io.LimitReader(resp.Body, MaxUpdateSize+1))
+	total := u.Size
+	if total <= 0 {
+		total = resp.ContentLength
+	}
+	counter := &progressWriter{total: total, report: progress}
+	n, err := io.Copy(io.MultiWriter(f, hash, counter), io.LimitReader(resp.Body, MaxUpdateSize+1))
 	if closeErr := f.Close(); err == nil {
 		err = closeErr
 	}
@@ -155,4 +161,21 @@ func parseVersion(v string) ([3]int, bool) {
 		out[i] = n
 	}
 	return out, true
+}
+
+type progressWriter struct {
+	done, total int64
+	report      func(float64)
+}
+
+func (p *progressWriter) Write(b []byte) (int, error) {
+	p.done += int64(len(b))
+	if p.report != nil && p.total > 0 {
+		f := float64(p.done) / float64(p.total)
+		if f > 1 {
+			f = 1
+		}
+		p.report(f)
+	}
+	return len(b), nil
 }

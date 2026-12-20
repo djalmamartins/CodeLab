@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/djalmamartins/codelab/connect/internal/core"
 )
 
 //go:embed assets/panel.html
@@ -84,6 +86,37 @@ func startPanel(ctx context.Context, backend Backend, device string) (string, er
 		_ = backend.Rescan()
 		reply(w, map[string]any{"ok": true})
 	})
+	mux.HandleFunc(prefix+"/api/update", func(w http.ResponseWriter, r *http.Request) {
+		var body struct{}
+		if !post(w, r, &body) {
+			return
+		}
+		if err := backend.InstallUpdate(); err != nil {
+			fail(w, err.Error())
+			return
+		}
+		reply(w, map[string]any{"ok": true})
+	})
+	icons := core.NewFaviconCache()
+	mux.HandleFunc(prefix+"/api/icon", func(w http.ResponseWriter, r *http.Request) {
+		site := r.URL.Query().Get("u")
+		if !knownSite(backend, site) {
+			http.NotFound(w, r)
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		icon, err := icons.Get(ctx, site)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", icon.Type)
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
+		w.Header().Set("Cache-Control", "private, max-age=600")
+		w.Write(icon.Data)
+	})
 	mux.HandleFunc(prefix+"/api/open", func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			URL string `json:"url"`
@@ -107,6 +140,30 @@ func startPanel(ctx context.Context, backend Backend, device string) (string, er
 		server.Close()
 	}()
 	return "http://" + addr + prefix + "/", nil
+}
+
+// knownSite: só busca ícone dos endereços que o Mac liberou, nunca um endereço qualquer.
+func knownSite(backend Backend, site string) bool {
+	if site == "" {
+		return false
+	}
+	st, err := backend.Status()
+	if err != nil {
+		return false
+	}
+	for _, srv := range st.Servers {
+		for _, p := range srv.Projects {
+			if p.URL == site {
+				return true
+			}
+			for _, sub := range p.Subdomains {
+				if sub == site {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 // guard recusa pedidos com Host trocado (DNS rebinding) ou vindos de outro site.
