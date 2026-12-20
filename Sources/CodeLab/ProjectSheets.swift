@@ -546,89 +546,167 @@ struct ServersSheet: View {
     }
 }
 
-/// Logins de teste de cada ambiente do projeto. Aparecem no CodeLab Connect de quem abre o projeto pela rede.
-struct TestLoginsSheet: View {
+/// Cadastro de um login de teste. Aparece no CodeLab Connect de quem abre o projeto pela rede.
+struct LoginEditorSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     let project: Project
+    @State private var login: TestLogin
+    @State private var showPassword: Bool
+    private let isNew: Bool
 
-    @State private var logins: [TestLogin]
-
-    init(project: Project) {
+    init(project: Project, login: TestLogin) {
         self.project = project
-        _logins = State(initialValue: project.testLogins ?? [])
+        _login = State(initialValue: login)
+        isNew = !(project.testLogins ?? []).contains { $0.id == login.id }
+        _showPassword = State(initialValue: isNew)
     }
 
-    /// Endereços para escolher: o principal, os subdomínios e os domínios extras.
+    /// Endereços para escolher: o principal, os subdomínios, os domínios extras e os já usados.
     private var hosts: [String] {
         var list = [project.domain] + project.subdomainHosts + (project.extraDomains ?? [])
-        for login in logins { if let host = login.host, !list.contains(host) { list.append(host) } }
+        for item in SubdomainDiscovery.registered(for: project, in: model.projects, hosts: model.registeredHosts) where !list.contains(item.host) {
+            list.append(item.host)
+        }
+        if let host = login.host, !list.contains(host) { list.append(host) }
         return list
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            Form {
-                if logins.isEmpty {
-                    Section {
-                        Text("Nenhum login. Cadastre os usuários de teste de \(project.name) (administrador, aluno, professor…) para quem testa pelo CodeLab Connect saber com qual entrar em cada ambiente.")
-                            .foregroundStyle(.secondary)
-                    }
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 12) {
+                ProjectIcon(project: project, size: 40)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(isNew ? "Novo login de teste" : "Login de teste").font(.title3.weight(.semibold))
+                    Text("\(project.name) · aparece no CodeLab Connect").foregroundStyle(.secondary)
                 }
-                ForEach($logins) { $login in
-                    Section {
-                        TextField("Para quem", text: $login.label, prompt: Text("Administrador"))
-                        HStack {
-                            TextField("Ambiente", text: Binding(
-                                get: { login.host ?? "" },
-                                set: { login.host = $0.isEmpty ? nil : $0 }
-                            ), prompt: Text(project.domain))
-                            Menu {
-                                ForEach(hosts, id: \.self) { host in
-                                    Button(host) { login.host = host == project.domain ? nil : host }
-                                }
-                            } label: {
-                                Image(systemName: "chevron.down")
+            }
+            .padding([.horizontal, .top], 20)
+
+            Form {
+                Section {
+                    TextField("Para quem", text: $login.label, prompt: Text("Administrador, Aluno, Professor…"))
+                    LabeledContent("Ambiente") {
+                        FlowLayout(spacing: 6) {
+                            ForEach(hosts, id: \.self) { host in
+                                let selected = (login.host ?? project.domain) == host
+                                Button(host) { login.host = host == project.domain ? nil : host }
+                                    .buttonStyle(.borderless)
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 4)
+                                    .foregroundStyle(selected ? Color.white : Color.primary)
+                                    .background(selected ? AnyShapeStyle(.tint) : AnyShapeStyle(.clear), in: Capsule())
+                                    .overlay(Capsule().strokeBorder(selected ? Color.clear : Color.secondary.opacity(0.35)))
                             }
-                            .menuStyle(.borderlessButton)
-                            .fixedSize()
-                            .help("Escolher um endereço do projeto")
                         }
-                        TextField("Usuário", text: $login.user, prompt: Text("admin@\(project.domain)"))
-                        TextField("Senha", text: $login.password, prompt: Text("Senha de teste"))
-                            .font(.body.monospaced())
-                        HStack(alignment: .firstTextBaseline) {
-                            TextField("Observação", text: Binding(
-                                get: { login.note ?? "" },
-                                set: { login.note = $0 }
-                            ), prompt: Text("Opcional: ex. turma 5º A"))
-                            Button("Remover", systemImage: "minus.circle.fill", role: .destructive) {
-                                logins.removeAll { $0.id == login.id }
-                            }
-                            .labelStyle(.iconOnly)
-                            .buttonStyle(.borderless)
-                            .foregroundStyle(.secondary)
-                        }
-                    } header: {
-                        Text(login.label.isEmpty ? "Login" : login.label)
                     }
                 }
                 Section {
-                    Button("Adicionar login", systemImage: "plus") {
-                        logins.append(TestLogin(label: logins.isEmpty ? "Administrador" : "", user: "", password: ""))
+                    TextField("Usuário", text: $login.user, prompt: Text("admin@\(project.domain)"))
+                        .font(.body.monospaced())
+                    LabeledContent("Senha") {
+                        HStack(spacing: 6) {
+                            Group {
+                                if showPassword {
+                                    TextField("Senha", text: $login.password, prompt: Text("Senha de teste"))
+                                } else {
+                                    SecureField("Senha", text: $login.password, prompt: Text("Senha de teste"))
+                                }
+                            }
+                            .labelsHidden()
+                            .font(.body.monospaced())
+                            Button("Gerar", systemImage: "dice") {
+                                login.password = TestLogin.generatePassword()
+                                showPassword = true
+                            }
+                            .help("Cria uma senha de teste fácil de digitar")
+                            Button(showPassword ? "Ocultar" : "Mostrar", systemImage: showPassword ? "eye.slash" : "eye") { showPassword.toggle() }
+                                .labelStyle(.iconOnly)
+                        }
                     }
-                    .buttonStyle(.borderless)
+                    TextField("Observação", text: Binding(
+                        get: { login.note ?? "" },
+                        set: { login.note = $0 }
+                    ), prompt: Text("Opcional: turma 5º A, perfil com notas liberadas…"))
                 } footer: {
-                    Text("Use só usuários de teste: estes logins aparecem, com a senha, no CodeLab Connect dos computadores pareados quando o projeto está liberado na rede. Nunca coloque aqui senhas de produção.")
+                    Text("Use só usuários de teste. Quem estiver pareado vê este login, com a senha, no CodeLab Connect.")
                         .foregroundStyle(.secondary)
                 }
             }
             .formStyle(.grouped)
 
-            SheetButtons(confirmTitle: "Salvar", canConfirm: model.activity == nil) {
-                if model.setTestLogins(logins, for: project) { dismiss() }
+            HStack {
+                if !isNew {
+                    Button("Apagar login", role: .destructive) { save(removing: true) }
+                        .buttonStyle(.borderless)
+                        .foregroundStyle(.red)
+                }
+                if let error = model.errorMessage {
+                    Text(error).font(.callout).foregroundStyle(.red).lineLimit(2)
+                }
+                Spacer()
+                Button("Cancelar", role: .cancel) { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                Button("Salvar") { save(removing: false) }
+                    .keyboardShortcut(.defaultAction)
+                    .buttonStyle(.glassProminent)
+                    .disabled(login.user.trimmingCharacters(in: .whitespaces).isEmpty && login.password.isEmpty)
             }
+            .controlSize(.large)
+            .padding(20)
         }
-        .frame(width: 560, height: 560)
+        .frame(width: 540)
+    }
+
+    private func save(removing: Bool) {
+        var logins = model.project(id: project.id)?.testLogins ?? []
+        logins.removeAll { $0.id == login.id && removing }
+        if !removing {
+            if let index = logins.firstIndex(where: { $0.id == login.id }) { logins[index] = login } else { logins.append(login) }
+        }
+        if model.setTestLogins(logins, for: project) { dismiss() }
+    }
+}
+
+/// Coloca os itens lado a lado e quebra a linha quando não cabem (as pílulas de endereço).
+struct FlowLayout: Layout {
+    var spacing: CGFloat = 6
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let rows = arrange(width: proposal.width ?? .infinity, subviews: subviews)
+        let width = rows.map { $0.width }.max() ?? 0
+        let height = rows.reduce(0) { $0 + $1.height } + spacing * CGFloat(max(rows.count - 1, 0))
+        return CGSize(width: proposal.width ?? width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        for row in arrange(width: bounds.width, subviews: subviews) {
+            var x = bounds.minX
+            for index in row.items {
+                let size = subviews[index].sizeThatFits(.unspecified)
+                subviews[index].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
+                x += size.width + spacing
+            }
+            y += row.height + spacing
+        }
+    }
+
+    private struct Row { var items: [Int] = []; var width: CGFloat = 0; var height: CGFloat = 0 }
+
+    private func arrange(width: CGFloat, subviews: Subviews) -> [Row] {
+        var rows: [Row] = [Row()]
+        for index in subviews.indices {
+            let size = subviews[index].sizeThatFits(.unspecified)
+            if !rows[rows.count - 1].items.isEmpty && rows[rows.count - 1].width + spacing + size.width > width {
+                rows.append(Row())
+            }
+            var row = rows[rows.count - 1]
+            row.width += (row.items.isEmpty ? 0 : spacing) + size.width
+            row.height = max(row.height, size.height)
+            row.items.append(index)
+            rows[rows.count - 1] = row
+        }
+        return rows
     }
 }

@@ -96,8 +96,7 @@ private struct Sidebar: View {
                                 .foregroundStyle(.secondary)
                         }
                     } icon: {
-                        Image(systemName: "globe")
-                            .foregroundStyle(.tint)
+                        ProjectIcon(project: project, size: 22)
                     }
                     .tag(SidebarItem.project(project.id))
                     .contextMenu { ProjectContextMenu(project: project) }
@@ -109,6 +108,13 @@ private struct Sidebar: View {
             }
         }
         .listStyle(.sidebar)
+        // Ícones dos sites: na abertura, quando muda a lista e a cada 10 minutos.
+        .task(id: model.projects.map(\.id)) {
+            while !Task.isCancelled {
+                model.refreshFavicons()
+                try? await Task.sleep(for: .seconds(600))
+            }
+        }
     }
 }
 

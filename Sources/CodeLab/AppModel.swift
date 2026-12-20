@@ -23,6 +23,9 @@ final class AppModel {
     var composeProjects: [ComposeProject] = []
     /// Nomes como erp.connect.lab que já aparecem no Mac (hosts, configs antigas, .env, containers).
     var registeredHosts = RegisteredHosts()
+    /// Ícone do site de cada projeto (favicon), para a lista e o cabeçalho. Sem ícone, fica o globo.
+    var favicons: [UUID: NSImage] = [:]
+    @ObservationIgnored private var faviconsLoadedAt: [UUID: Date] = [:]
     var mkcertInstalled = false
     var certificateAuthorityTrusted = false
     var dnsConfigured = false
@@ -510,6 +513,23 @@ final class AppModel {
     }
 
     // MARK: - Abrir coisas no Mac
+
+    /// Busca os ícones que faltam (ou que têm mais de 10 minutos). Roda em segundo plano, sem travar a tela.
+    func refreshFavicons(force: Bool = false) {
+        for project in projects {
+            if !force, let at = faviconsLoadedAt[project.id], Date().timeIntervalSince(at) < 600 { continue }
+            faviconsLoadedAt[project.id] = Date()
+            let site = url(for: project)
+            Task {
+                let data = await Favicon.load(for: project, site: site)
+                if let data, let image = NSImage(data: data) {
+                    favicons[project.id] = image
+                } else {
+                    favicons[project.id] = nil
+                }
+            }
+        }
+    }
 
     func openInBrowser(_ project: Project) {
         NSWorkspace.shared.open(url(for: project))
