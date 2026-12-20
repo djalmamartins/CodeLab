@@ -140,7 +140,8 @@ Como funciona e o que fica protegido:
   ao clicar em **Sair**, ou fora da rede do Mac, eles saem do `hosts` sozinhos.
 - Curingas como `*.connect.lab` não cabem no `hosts`: vão os nomes conhecidos (principal, `www`, domínios extras,
   subdomínios e os já registrados no Mac).
-- Atualizações: o serviço confere as versões publicadas no GitHub ao ligar, a cada hora e em "Procurar atualização".
+- Atualizações: o serviço confere as versões publicadas no GitHub uma vez ao ligar (entrar no Windows) e quando
+  você clica em **Procurar atualização** no menu do ícone. Não fica procurando o tempo todo.
   Quando há versão nova, o menu do ícone e o painel mostram **Atualizar**. Ao clicar, ele baixa o `.exe` da release
   com uma barra de progresso, confere o SHA-256 publicado pelo GitHub e reinicia o app já na versão nova.
   O workflow `connect-release.yml` anexa os `.exe` quando uma versão é publicada. Sem SHA-256, não atualiza.

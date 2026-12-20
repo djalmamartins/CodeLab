@@ -722,14 +722,13 @@ func copyFile(from, to string) error {
 
 // MARK: - Atualização automática
 
-const (
-	updateFirstCheck = time.Minute
-	updateEvery      = time.Hour
-)
+// Uma procura um minuto depois de o serviço ligar (dá tempo de a rede subir).
+const updateFirstCheck = time.Minute
 
 var updateHTTP = &http.Client{Timeout: 2 * time.Minute}
 
-// autoUpdate procura versão nova logo depois de ligar, a cada hora e no "Procurar atualização", e só avisa
+// autoUpdate procura versão nova uma vez, um minuto depois de ligar (ao entrar no Windows), e no
+// "Procurar atualização". Não fica procurando o tempo todo. Só avisa
 // (o painel e o menu mostram "Atualizar"). Quando o usuário manda instalar, baixa mostrando o progresso,
 // confere o SHA-256, troca o .exe instalado e avisa em `updated` para o serviço se reiniciar.
 func autoUpdate(ctx context.Context, updated chan<- struct{}) {
@@ -764,8 +763,7 @@ func autoUpdate(ctx context.Context, updated chan<- struct{}) {
 		case <-ctx.Done():
 			return
 		case <-timer.C:
-			check()
-			timer.Reset(updateEvery)
+			check() // uma vez ao ligar; depois só no "Procurar atualização"
 		case <-checkUpdateNow:
 			check()
 		case <-installUpdateNow:
