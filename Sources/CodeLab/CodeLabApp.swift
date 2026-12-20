@@ -17,6 +17,11 @@ struct CodeLabApp: App {
         }
         .windowToolbarStyle(.unified)
         .commands {
+            // ⌘Q fecha mesmo com uma folha ou alerta aberto (o padrão do macOS às vezes não fecha).
+            CommandGroup(replacing: .appTermination) {
+                Button("Sair do CodeLab") { AppQuit.now() }
+                    .keyboardShortcut("q", modifiers: [.command])
+            }
             CommandGroup(after: .appInfo) {
                 Button("Procurar atualizações…") { Task { await updates.check(userInitiated: true) } }
                     .disabled(updates.checking || updates.installing != nil)

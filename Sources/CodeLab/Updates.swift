@@ -68,13 +68,7 @@ final class UpdateModel {
             }
             installing = "Reabrindo o CodeLab…"
             try installer.launch(script)
-            // Com a janela de atualização aberta (folha modal), o terminate pode ser ignorado e o app
-            // não fecha: fecha as folhas antes e, se ainda assim continuar aberto, sai na marra.
-            for window in NSApp.windows {
-                if let sheet = window.attachedSheet { window.endSheet(sheet) }
-            }
-            NSApp.terminate(nil)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { exit(0) }
+            AppQuit.now(fallbackAfter: 3)
         } catch {
             installing = nil
             errorMessage = error.localizedDescription
