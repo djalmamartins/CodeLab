@@ -81,6 +81,21 @@ func runTray(openAtStart bool) error {
 		}
 	}
 
+	// O serviço se atualizou sozinho: esta bandeja ainda é a versão antiga, então abre a nova e sai.
+	var restartOnce sync.Once
+	restartIfUpdated := func(st core.Status) {
+		if !core.NewerVersion(st.Version, Version) {
+			return
+		}
+		restartOnce.Do(func() {
+			release()
+			if err := startUpdatedTray(); err != nil {
+				return
+			}
+			systray.Quit()
+		})
+	}
+
 	// Avisa o serviço que a bandeja está aberta e atualiza o ícone.
 	refresh := func() {
 		err := backend.Heartbeat(true)
@@ -89,13 +104,16 @@ func runTray(openAtStart bool) error {
 			err = statusErr
 		}
 		render(st, err)
+		if statusErr == nil {
+			restartIfUpdated(st)
+		}
 	}
 
 	onReady := func() {
 		systray.SetIcon(iconOff)
 		systray.SetTitle("CodeLab Connect")
 		systray.SetTooltip("CodeLab Connect: procurando o CodeLab na rede…")
-		systray.SetOnTapped(func() { openURL(panel) })
+		systray.SetOnTapped(func() { openPanel(panel) })
 
 		title := systray.AddMenuItem("CodeLab Connect", "")
 		title.Disable()
@@ -118,7 +136,7 @@ func runTray(openAtStart bool) error {
 			}(i, item)
 		}
 		systray.AddSeparator()
-		openPanel := systray.AddMenuItem("Abrir painel…", "Parear com um Mac e ver os projetos")
+		panelItem := systray.AddMenuItem("Abrir painel…", "Parear com um Mac e ver os projetos")
 		rescan := systray.AddMenuItem("Procurar de novo", "Procurar o CodeLab na rede agora")
 		startup := systray.AddMenuItemCheckbox("Abrir ao entrar no Windows", "Abrir o CodeLab Connect sozinho ao entrar no Windows", startupEnabled())
 		systray.AddSeparator()
@@ -128,8 +146,8 @@ func runTray(openAtStart bool) error {
 		go func() {
 			for {
 				select {
-				case <-openPanel.ClickedCh:
-					openURL(panel)
+				case <-panelItem.ClickedCh:
+					openPanel(panel)
 				case <-rescan.ClickedCh:
 					statusItem.SetTitle("Procurando o CodeLab na rede…")
 					_ = backend.Rescan()
@@ -163,7 +181,7 @@ func runTray(openAtStart bool) error {
 		go func() {
 			refresh()
 			if openAtStart {
-				openURL(panel)
+				openPanel(panel)
 			}
 			for {
 				select {

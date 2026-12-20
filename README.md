@@ -118,7 +118,7 @@ Um Windows (ou outro computador) na **mesma rede** do Mac pode abrir os projetos
 1. Abra `CodeLabConnect-<versão>-windows-amd64.exe` (gerado por `./scripts/build-connect.sh` em `dist/connect/`).
    Na primeira vez o Windows pede permissão de administrador: o app instala o serviço que atualiza o arquivo
    `hosts` e o certificado do HTTPS. Depois disso ele abre sem pedir nada.
-2. O painel abre no navegador e mostra o Mac encontrado na rede. Digite o código e clique em **Parear**.
+2. O painel abre numa janela própria (WebView2, que já vem no Windows 10 e 11) e mostra o Mac encontrado na rede. Digite o código e clique em **Parear**.
 3. Pronto: o ícone do CodeLab fica colorido na bandeja (perto do relógio) e o menu dele lista os projetos.
 
 Como funciona e o que fica protegido:
@@ -138,6 +138,9 @@ Como funciona e o que fica protegido:
   ao clicar em **Sair**, ou fora da rede do Mac, eles saem do `hosts` sozinhos.
 - Curingas como `*.connect.lab` não cabem no `hosts`: vão os nomes conhecidos (principal, `www`, domínios extras,
   subdomínios e os já registrados no Mac).
+- Atualiza sozinho: o serviço confere as versões publicadas no GitHub ao ligar e a cada 6 horas, baixa o `.exe`
+  da release (o workflow `connect-release.yml` anexa os `.exe` quando uma versão é publicada), confere o SHA-256
+  publicado pelo GitHub e se reinicia com a versão nova. Sem SHA-256, não atualiza.
 - Desinstalar: menu da bandeja › **Desinstalar…** ou Configurações do Windows › Aplicativos. Tira o serviço,
   os nomes do `hosts` e os certificados.
 - Na primeira visita, digite o endereço com `https://` (o Chrome e o Edge tratam `cartilha.lab` sem `https://` como busca).

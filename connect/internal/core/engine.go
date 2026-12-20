@@ -49,6 +49,8 @@ type Status struct {
 	ActiveHosts int       `json:"activeHosts"`
 	// O app da bandeja está aberto (os nomes só valem enquanto ele está).
 	Active bool `json:"active"`
+	// Versão do serviço. Se for mais nova que a da bandeja, a bandeja se reabre com o .exe novo.
+	Version string `json:"version,omitempty"`
 }
 
 // Engine mantém o arquivo hosts igual ao que os Macs pareados liberaram,

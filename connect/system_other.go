@@ -65,3 +65,7 @@ func showError(err error)            { fmt.Fprintln(os.Stderr, "Erro:", err) }
 func showInfo(text string)           { fmt.Println(text) }
 func confirm(string) bool            { return true }
 func setLabResolver(bool) error      { return nil }
+
+func startUpdatedTray() error { return errors.New("só no Windows") }
+func openPanel(url string)    { openURL(url) }
+func runWindow(string) error  { return errors.New("só no Windows") }

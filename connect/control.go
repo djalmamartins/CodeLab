@@ -46,7 +46,9 @@ type controlServer struct {
 func (c *controlServer) handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/status", func(w http.ResponseWriter, r *http.Request) {
-		reply(w, c.engine.Status())
+		st := c.engine.Status()
+		st.Version = Version
+		reply(w, st)
 	})
 	mux.HandleFunc("/pair", func(w http.ResponseWriter, r *http.Request) {
 		var body struct {

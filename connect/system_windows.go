@@ -15,6 +15,7 @@ import (
 	"os/exec"
 	"os/user"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -229,7 +230,7 @@ func openPanelWhenReady(wait time.Duration) error {
 			if resp, err := http.Get(url + "api/state"); err == nil {
 				io.Copy(io.Discard, resp.Body)
 				resp.Body.Close()
-				openURL(url)
+				openPanel(url)
 				return nil
 			}
 		}
@@ -438,12 +439,22 @@ func (windowsService) Execute(_ []string, requests <-chan svc.ChangeRequest, sta
 	if err != nil {
 		return false, 1
 	}
+	afterUpdate()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- runEngine(ctx, key) }()
+	updated := make(chan struct{})
+	go autoUpdate(ctx, updated)
 	status <- svc.Status{State: svc.Running, Accepts: svc.AcceptStop | svc.AcceptShutdown}
 	for {
 		select {
+		case <-updated:
+			// O .exe novo já está no lugar. Sair sem avisar "parado" faz o Windows reiniciar o
+			// serviço em 5 s (ações de recuperação), agora com a versão nova.
+			status <- svc.Status{State: svc.StopPending}
+			cancel()
+			<-done
+			os.Exit(3)
 		case req := <-requests:
 			switch req.Cmd {
 			case svc.Interrogate:
@@ -666,4 +677,99 @@ func copyFile(from, to string) error {
 		time.Sleep(300 * time.Millisecond)
 	}
 	return err
+}
+
+// MARK: - Atualização automática
+
+const (
+	updateFirstCheck = 2 * time.Minute
+	updateEvery      = 6 * time.Hour
+)
+
+var updateHTTP = &http.Client{Timeout: 2 * time.Minute}
+
+// autoUpdate procura versão nova logo depois de ligar e a cada 6 horas. Quando acha, baixa,
+// confere o SHA-256, troca o .exe instalado e avisa em `updated`.
+func autoUpdate(ctx context.Context, updated chan<- struct{}) {
+	if Version == "dev" {
+		return
+	}
+	exe, err := os.Executable()
+	if err != nil || !sameFile(exe, installedExe()) {
+		return // só a cópia instalada em Arquivos de Programas se atualiza
+	}
+	wait := updateFirstCheck
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(wait):
+		}
+		wait = updateEvery
+		if err := updateOnce(ctx); err == nil {
+			close(updated)
+			return
+		}
+	}
+}
+
+var errNoUpdate = errors.New("sem versão nova")
+
+func updateOnce(ctx context.Context) error {
+	check, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	u, err := core.CheckUpdate(check, updateHTTP, core.ReleasesURL, Version, runtime.GOARCH)
+	if err != nil {
+		return err
+	}
+	if u == nil {
+		return errNoUpdate
+	}
+	download := filepath.Join(dataDir(), "update.exe")
+	if err := core.DownloadUpdate(ctx, updateHTTP, u, download); err != nil {
+		return err
+	}
+	defer os.Remove(download)
+	// Um .exe em uso não pode ser apagado, mas pode ser renomeado: o atual vira .old e o novo
+	// entra no lugar. Se a cópia falhar, o antigo volta.
+	target := installedExe()
+	old := target + ".old"
+	_ = os.Remove(old)
+	if err := os.Rename(target, old); err != nil {
+		return err
+	}
+	if err := copyFile(download, target); err != nil {
+		_ = os.Remove(target)
+		_ = os.Rename(old, target)
+		return err
+	}
+	return nil
+}
+
+// afterUpdate roda quando o serviço liga: tira o .exe antigo (se nada mais o usa), atualiza a
+// versão em "Aplicativos instalados" e garante que o Windows reinicia o serviço se ele sair.
+func afterUpdate() {
+	_ = os.Remove(installedExe() + ".old")
+	registerUninstall()
+	m, err := mgr.Connect()
+	if err != nil {
+		return
+	}
+	defer m.Disconnect()
+	s, err := m.OpenService(serviceName)
+	if err != nil {
+		return
+	}
+	defer s.Close()
+	_ = s.SetRecoveryActions([]mgr.RecoveryAction{
+		{Type: mgr.ServiceRestart, Delay: 5 * time.Second},
+		{Type: mgr.ServiceRestart, Delay: 30 * time.Second},
+	}, 86400)
+}
+
+// startUpdatedTray abre a bandeja com o .exe instalado (a versão nova).
+func startUpdatedTray() error {
+	cmd := exec.Command(installedExe(), "--tray")
+	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.DETACHED_PROCESS}
+	return cmd.Start()
 }

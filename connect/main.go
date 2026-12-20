@@ -35,6 +35,7 @@ func main() {
 	tray := flag.Bool("tray", false, "abre o ícone da bandeja")
 	openPanel := flag.Bool("open", false, "com --tray: abre o painel ao iniciar")
 	user := flag.String("user", "", "usuário do Windows que vai usar o app")
+	window := flag.Bool("window", false, "abre o painel numa janela (o endereço vem depois)")
 	flag.Parse()
 
 	var err error
@@ -45,6 +46,8 @@ func main() {
 		err = runInstall(*user)
 	case *uninstall:
 		err = runUninstall()
+	case *window:
+		err = runWindow(flag.Arg(0))
 	case *tray:
 		err = runTray(*openPanel)
 	default:
