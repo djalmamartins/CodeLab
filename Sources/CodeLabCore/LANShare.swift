@@ -22,6 +22,10 @@ public enum LANShare {
     /// Portas no IP do Mac (ver CodeLabSettings.lanHTTPPort).
     public static let defaultLANHTTPPort = 47880
     public static let defaultLANHTTPSPort = 47843
+    /// Portas do Apache (8080/8443) publicadas só em 127.0.0.1. O próprio CodeLab escuta nos IPs da rede
+    /// (47880/47843) e repassa para cá: o Docker Desktop não publica portas num IP específico da rede.
+    public static let internalHTTPPort = 47980
+    public static let internalHTTPSPort = 47943
     public static let protocolVersion = 2
 }
 

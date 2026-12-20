@@ -119,6 +119,16 @@ public struct DockerEnvironment: Sendable {
         try await checked(["restart"])
     }
 
+    /// Recria todos os containers do CodeLab com a configuração atual (portas, redes, imagens).
+    /// `restart` não basta: ele mantém as portas antigas de cada container.
+    public func recreateAll() async throws {
+        guard await isDockerRunning() else { throw CodeLabError.dockerUnavailable }
+        try await checked(["--profile", "images", "build"] + Self.imageServices)
+        try await checked(["build"])
+        try await checked(["up", "-d", "--force-recreate", "--remove-orphans"])
+        _ = try? await compose(["--profile", "images", "rm", "--stop", "--force"] + Self.imageServices)
+    }
+
     public func status() async throws -> [ServiceStatus] {
         let result = try await checked(["ps", "--all", "--format", "json"])
         return Self.parseStatus(result.stdout)
