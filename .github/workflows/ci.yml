@@ -20,3 +20,21 @@ jobs:
         run: |
           apt-get update -qq && apt-get install -y -qq python3-yaml >/dev/null
           python3 -c "import yaml,sys; yaml.safe_load(open('environment/compose.yaml')); print('compose.yaml ok')"
+
+  connect:
+    name: CodeLab Connect (Go)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: connect
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: connect/go.mod
+      - name: Testes
+        run: go test ./...
+      - name: Compila para Windows
+        run: |
+          GOOS=windows GOARCH=amd64 go vet ./...
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -ldflags "-H windowsgui" -o /tmp/CodeLabConnect.exe .

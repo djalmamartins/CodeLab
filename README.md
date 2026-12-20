@@ -17,7 +17,7 @@ A versão 1 (app sobre o XAMPP) está preservada na branch [`v1`](../../tree/v1)
 | Mailpit | Todo e-mail enviado pelo PHP fica preso aqui | `https://mail.lab:8743` |
 | DNS local | Responde `*.lab` com 127.0.0.1 e recusa todo o resto | `127.0.0.1:1053` |
 
-Tudo escuta só em `127.0.0.1`: nada fica acessível pela rede. As portas padrão (HTTP 8780, HTTPS 8743,
+Tudo escuta só em `127.0.0.1`: nada fica acessível pela rede, a não ser os projetos que você liberar (veja [Abrir os projetos de outro computador](#abrir-os-projetos-de-outro-computador)). As portas padrão (HTTP 8780, HTTPS 8743,
 MariaDB 3317, DNS 1053) foram escolhidas para não brigar com outros ambientes Docker; dá para mudar em **Ajustes**.
 
 Cada projeto ganha o próprio container de PHP com o nome do projeto (o mesmo da pasta), então no
@@ -101,6 +101,41 @@ Respostas em streaming (SSE) saem do PHP sem buffer.
 
 A tela **Ambiente** mostra todos os ambientes Docker do Mac (inclusive os que não são do CodeLab),
 com botões para ligar e parar. Parar usa `docker compose stop`: nada é apagado.
+
+## Abrir os projetos de outro computador
+
+Um Windows (ou outro computador) na **mesma rede** do Mac pode abrir os projetos liberados, como
+`https://status.cartilha.lab/novidade`, com o **CodeLab Connect**.
+
+**No Mac**
+
+1. **CodeLab › Ajustes › Rede local** › ligue **Compartilhar projetos na rede**.
+2. Na tela de cada projeto que quiser mostrar, ligue **Liberar na rede** (ex.: cartilha, cbc, code; deixe o Connect desligado).
+3. Clique em **Parear um computador…**: aparece um código de 6 dígitos (vale 10 minutos, para um computador).
+
+**No Windows**
+
+1. Abra `CodeLabConnect-<versão>-windows-amd64.exe` (gerado por `./scripts/build-connect.sh` em `dist/connect/`).
+   Na primeira vez o Windows pede permissão de administrador: o app instala o serviço que atualiza o arquivo
+   `hosts` e o certificado do HTTPS. Depois disso ele abre sem pedir nada.
+2. O painel abre no navegador e mostra o Mac encontrado na rede. Digite o código e clique em **Parear**.
+3. Pronto: o ícone do CodeLab fica colorido na bandeja (perto do relógio) e o menu dele lista os projetos.
+
+Como funciona e o que fica protegido:
+
+- O Apache ganha as portas 8080/8443, publicadas **só no IP do Mac na rede local** (nunca em `0.0.0.0`), e só
+  os projetos liberados escutam nelas. phpMyAdmin, Mailpit, MariaDB e os projetos não liberados respondem 403 pela rede.
+- O app do Mac anuncia `_codelab._tcp` por Bonjour e responde na porta 47801 só a quem pareou com o código
+  (5 tentativas erradas invalidam o código). Ajustes › Rede local mostra os computadores pareados e tem **Remover**.
+- O Windows recebe a lista de nomes e o certificado raiz público do mkcert (a chave nunca sai do Mac) e põe os nomes
+  num bloco marcado do `hosts`. Os nomes só valem **enquanto o ícone está na bandeja** e o Mac responde:
+  ao clicar em **Sair**, ou fora da rede do Mac, eles saem do `hosts` sozinhos.
+- Curingas como `*.connect.lab` não cabem no `hosts`: vão os nomes conhecidos (principal, `www`, domínios extras,
+  subdomínios e os já registrados no Mac).
+- Desinstalar: menu da bandeja › **Desinstalar…** ou Configurações do Windows › Aplicativos. Tira o serviço,
+  os nomes do `hosts` e os certificados.
+- Na primeira visita, digite o endereço com `https://` (o Chrome e o Edge tratam `cartilha.lab` sem `https://` como busca).
+  Se o Mac não aparecer, o painel aceita o IP dele (Ajustes › Rede local › Endereço deste Mac).
 
 ## Onde ficam as coisas
 
