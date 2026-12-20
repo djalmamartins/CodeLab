@@ -60,6 +60,8 @@ type Engine struct {
 	Discover func(ctx context.Context, wait time.Duration) ([]Found, error)
 	// Ponte das 80/443 locais para as portas da rede do Mac. nil nos testes que não precisam.
 	Forward *Forwarder
+	// DNS local dos curingas (*.cartilha.lab). nil nos testes que não precisam.
+	DNS *DNSServer
 	// Falhas seguidas antes de tirar os nomes do hosts (evita piscar num soluço do Wi-Fi).
 	GraceMisses int
 	OnChange    func(Status)
@@ -116,6 +118,7 @@ func (e *Engine) Sync(ctx context.Context) Status {
 	changed := false
 	anyOnline := false
 	var routes []Route
+	domains := map[string]string{}
 	for index, srv := range e.state.Servers {
 		st := ServerStatus{Name: srv.Name, Address: srv.Address, Unpaired: srv.Unpaired}
 		if srv.Unpaired {
@@ -170,6 +173,9 @@ func (e *Engine) Sync(ctx context.Context) Status {
 			}
 			for _, h := range m.Hosts {
 				entries = append(entries, Entry{Address: target, Host: h, Server: srv.Name})
+				if ValidHost(strings.ToLower(h)) {
+					domains[strings.ToLower(h)] = target
+				}
 			}
 			st.Projects = m.Projects
 			st.Hosts = m.Hosts
@@ -185,6 +191,10 @@ func (e *Engine) Sync(ctx context.Context) Status {
 		// App da bandeja fechado: nomes fora do hosts, pareamento guardado.
 		entries = nil
 		routes = nil
+		domains = nil
+	}
+	if e.DNS != nil {
+		e.DNS.Set(domains)
 	}
 	if e.Forward != nil {
 		for listen, err := range e.Forward.Apply(routes) {
@@ -457,6 +467,9 @@ func (e *Engine) SetActive(active bool) bool {
 		_ = e.applyHosts(nil)
 		if e.Forward != nil {
 			e.Forward.Close()
+		}
+		if e.DNS != nil {
+			e.DNS.Set(nil)
 		}
 	}
 	return true

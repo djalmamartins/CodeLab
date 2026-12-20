@@ -134,6 +134,16 @@ func (c *controlServer) watchHeartbeat(ctx context.Context) {
 func runEngine(ctx context.Context, key string) error {
 	engine := newEngine()
 	engine.SetActive(false)
+	// DNS local para os curingas (*.cartilha.lab). Sem ele, valem só os nomes do hosts.
+	dns := &core.DNSServer{}
+	if err := dns.Start(core.DNSAddress); err == nil {
+		engine.DNS = dns
+		_ = setLabResolver(true)
+		defer func() {
+			_ = setLabResolver(false)
+			dns.Close()
+		}()
+	}
 	wake := make(chan struct{}, 1)
 	poke := func() {
 		select {

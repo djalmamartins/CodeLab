@@ -64,3 +64,4 @@ func openURL(url string)             { _ = exec.Command("xdg-open", url).Start()
 func showError(err error)            { fmt.Fprintln(os.Stderr, "Erro:", err) }
 func showInfo(text string)           { fmt.Println(text) }
 func confirm(string) bool            { return true }
+func setLabResolver(bool) error      { return nil }

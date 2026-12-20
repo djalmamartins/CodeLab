@@ -22,6 +22,8 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/windows"
+
+	"github.com/djalmamartins/codelab/connect/internal/core"
 	"golang.org/x/sys/windows/registry"
 	"golang.org/x/sys/windows/svc"
 	"golang.org/x/sys/windows/svc/mgr"
@@ -101,6 +103,22 @@ func (platform) InstallCA(pemData []byte) error {
 
 func (platform) RemoveCA(thumbprint string) error {
 	return hidden("certutil", "-delstore", "Root", thumbprint).Run()
+}
+
+// setLabResolver liga (ou tira) a regra do Windows que manda só as consultas .lab para o DNS local
+// do app (NRPT). Assim status.cartilha.lab funciona sem estar no hosts; o resto da internet não muda.
+func setLabResolver(on bool) error {
+	script := "Get-DnsClientNrptRule | Where-Object { $_.Comment -eq 'CodeLab Connect' } | Remove-DnsClientNrptRule -Force"
+	if on {
+		host := strings.Split(core.DNSAddress, ":")[0]
+		script += "; Add-DnsClientNrptRule -Namespace '.lab' -NameServers '" + host + "' -Comment 'CodeLab Connect'"
+	}
+	out, err := hidden("powershell", "-NoProfile", "-NonInteractive", "-Command", script).CombinedOutput()
+	_ = hidden("ipconfig", "/flushdns").Run()
+	if err != nil {
+		return fmt.Errorf("%v: %s", err, strings.TrimSpace(string(out)))
+	}
+	return nil
 }
 
 // hidden roda um comando do Windows sem piscar janela preta.
@@ -474,6 +492,7 @@ func runUninstall() error {
 		m.Disconnect()
 	}
 	_ = newEngine().Uninstall() // tira o bloco do hosts e os certificados
+	_ = setLabResolver(false)
 	stopOtherInstances()
 	_ = hidden("netsh", "advfirewall", "firewall", "delete", "rule", "name="+firewallRule).Run()
 	_ = registry.DeleteKey(registry.LOCAL_MACHINE, uninstallKy)

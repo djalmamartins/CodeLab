@@ -324,3 +324,26 @@ func TestEngineUsesLoopbackBridgeWhenMacSendsLANPorts(t *testing.T) {
 		t.Fatal("ponte deveria fechar com o app desligado")
 	}
 }
+
+func TestDNSAnswersWildcards(t *testing.T) {
+	d := &DNSServer{}
+	d.Set(map[string]string{"cartilha.lab": "127.77.0.1", "talk.connect.lab": "127.77.0.2"})
+	if err := d.Start("127.0.0.1:0"); err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	addr := d.conn.LocalAddr().String()
+	r := &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, "udp", addr)
+	}}
+	ctx := context.Background()
+	for name, want := range map[string]string{"status.cartilha.lab": "127.77.0.1", "cartilha.lab": "127.77.0.1", "a.b.cartilha.lab": "127.77.0.1", "talk.connect.lab": "127.77.0.2"} {
+		ips, err := r.LookupIP(ctx, "ip4", name)
+		if err != nil || len(ips) != 1 || ips[0].String() != want {
+			t.Errorf("%s → %v %v", name, ips, err)
+		}
+	}
+	if _, err := r.LookupIP(ctx, "ip4", "connect.lab"); err == nil {
+		t.Error("connect.lab não foi liberado e deveria dar NXDOMAIN")
+	}
+}
