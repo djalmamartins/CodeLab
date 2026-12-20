@@ -20,6 +20,9 @@ struct NetworkShareSection: View {
                     Text(shared.isEmpty ? "Nenhum. Libere na tela de cada projeto." : shared.joined(separator: ", "))
                         .foregroundStyle(shared.isEmpty ? .secondary : .primary)
                 }
+                if let blocked = model.lanBlocked {
+                    Label(blocked, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                }
                 if let problem = model.lanServerProblem {
                     Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                 }

@@ -60,6 +60,7 @@ public final class ProjectService: @unchecked Sendable {
 
     /// Sobe o ambiente inteiro, com um container por projeto, e reaplica as configurações.
     public func startEnvironment() async throws -> ApplyReport {
+        lanBlockedReason = await checkLANPorts()
         try writeProjectsCompose()
         try await docker.start()
         return try await syncAll()
@@ -80,8 +81,43 @@ public final class ProjectService: @unchecked Sendable {
 
     /// Com o compartilhamento ligado, a entrada da rede no Apache; sem ele (ou sem rede), nada.
     var lanBinding: ProjectContainers.LANBinding? {
-        guard settings.isLANSharingEnabled, let address = lanAddress else { return nil }
+        guard settings.isLANSharingEnabled, lanBlockedReason == nil, let address = lanAddress else { return nil }
         return .init(address: address, httpPort: settings.httpPort, httpsPort: settings.httpsPort)
+    }
+
+    /// Por que o Docker recusou publicar o Apache no IP da rede (ex.: Docker Desktop sem
+    /// "Allow privileged port forwarding"). Enquanto houver motivo, o Apache segue só em 127.0.0.1.
+    public private(set) var lanBlockedReason: String?
+
+    /// Testa, com um container descartável, se o Docker consegue publicar as portas no IP da rede.
+    /// Assim um "ports are not available" nunca acontece no meio do `up` (que deixaria o Apache fora do ar).
+    func checkLANPorts() async -> String? {
+        guard settings.isLANSharingEnabled, let address = lanAddress, let dockerPath = docker.dockerPath else { return nil }
+        // Já publicado (compartilhamento ligado e funcionando): nada a testar, as portas estão em uso pelo próprio Apache.
+        if let ports = try? await runner.run(dockerPath, ["port", "codelab-httpd-1"]), ports.succeeded,
+           ports.stdout.contains("\(address):\(settings.httpPort)") {
+            return nil
+        }
+        guard let image = try? await runner.run(dockerPath, ["inspect", "codelab-httpd-1", "--format", "{{.Image}}"]),
+              image.succeeded else { return nil }
+        let imageID = image.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !imageID.isEmpty else { return nil }
+        let check = try? await runner.run(dockerPath, [
+            "run", "--rm", "--name", "codelab-lan-check", "--entrypoint", "true",
+            "-p", "\(address):\(settings.httpPort):80", "-p", "\(address):\(settings.httpsPort):443", imageID,
+        ])
+        guard let check, !check.succeeded else { return nil }
+        return Self.lanPortProblem(check.combinedOutput, address: address)
+    }
+
+    static func lanPortProblem(_ output: String, address: String) -> String {
+        if output.contains("privileged port") {
+            return "O Docker Desktop não deixa usar as portas 80/443 no IP da rede (\(address)). Ligue em Docker Desktop › Settings › Advanced › \"Allow privileged port forwarding to external machines\", aplique e tente de novo."
+        }
+        if output.contains("address already in use") || output.contains("port is already allocated") {
+            return "Outro programa já usa as portas 80/443 no IP \(address). Feche-o e tente de novo."
+        }
+        return "O Docker não conseguiu abrir as portas no IP da rede (\(address)): \(output.trimmingCharacters(in: .whitespacesAndNewlines).suffix(300))"
     }
 
     /// O vhost do projeto escuta na rede só com o compartilhamento ligado e o projeto liberado.
@@ -115,11 +151,20 @@ public final class ProjectService: @unchecked Sendable {
     }
 
     /// Liga ou desliga o compartilhamento e aplica (Apache e portas do Docker).
+    /// Ligar testa as portas antes: se o Docker recusar, nada muda e o erro explica o que fazer.
     public func setLANSharing(_ enabled: Bool) async throws -> ApplyReport {
+        let previous = settings
         var updated = settings
         updated.lanSharing = enabled ? true : nil
         try updateSettings(updated)
         refreshLANAddress()
+        if enabled, let problem = await checkLANPorts() {
+            try updateSettings(previous)
+            refreshLANAddress()
+            lanBlockedReason = nil
+            throw CodeLabError.commandFailed(problem + "\n\nNada mudou: o compartilhamento continua desligado e os sites seguem no ar.")
+        }
+        lanBlockedReason = nil
         var report = try await syncAll()
         if enabled && lanAddress == nil {
             report.warnings.append("Este Mac não está conectado a uma rede local (Wi-Fi ou cabo). O compartilhamento começa quando ele estiver.")
@@ -346,6 +391,11 @@ public final class ProjectService: @unchecked Sendable {
             report.warnings.append(contentsOf: warnings.filter { !report.warnings.contains($0) })
         }
         try await writeServicesConfiguration()
+        // IP novo ou Docker Desktop mudou: confere antes de publicar, para não derrubar o Apache.
+        lanBlockedReason = await checkLANPorts()
+        if let reason = lanBlockedReason {
+            report.warnings.append("Rede local pausada. " + reason)
+        }
         try writeProjectsCompose()
         guard await docker.isApacheRunning() else {
             report.warnings.append("O ambiente está parado. Os sites passam a responder quando você iniciar o ambiente.")

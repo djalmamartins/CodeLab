@@ -198,3 +198,62 @@ final class LANShareTests: XCTestCase {
 extension LANPairing {
     var devicesFileURLForTests: URL { fileURL }
 }
+
+/// Docker falso que recusa portas privilegiadas no IP da rede, como o Docker Desktop sem a opção ligada.
+final class PrivilegedPortRunner: CommandRunning, @unchecked Sendable {
+    private let lock = NSLock()
+    private var calls: [[String]] = []
+    var recorded: [[String]] { lock.withLock { calls } }
+
+    func run(_ executable: String, _ arguments: [String], cwd: URL?, input: Data?) async throws -> CommandResult {
+        lock.withLock { calls.append(arguments) }
+        switch arguments.first {
+        case "inspect": return CommandResult(exitCode: 0, stdout: "sha256:abc\n", stderr: "")
+        case "run":
+            return CommandResult(exitCode: 125, stdout: "", stderr: "docker: Error response from daemon: ports are not available: exposing port TCP 192.168.0.15:443 -> 127.0.0.1:0: Cannot bind privileged port 443 on 192.168.0.15.")
+        default: return CommandResult(exitCode: 1, stdout: "", stderr: "")
+        }
+    }
+}
+
+final class LANSharingSafetyTests: XCTestCase {
+    func testRefusesToShareWhenDockerCannotBindAndKeepsApacheAlone() async throws {
+        // Um "docker" no PATH para o serviço achar; quem responde é o runner falso.
+        let bin = FileManager.default.temporaryDirectory.appendingPathComponent("codelab-fakebin-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+        let fake = bin.appendingPathComponent("docker")
+        try "#!/bin/sh\nexit 1\n".write(to: fake, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: fake.path)
+        let oldPath = ProcessInfo.processInfo.environment["PATH"] ?? ""
+        setenv("PATH", bin.path + ":" + oldPath, 1)
+        defer { setenv("PATH", oldPath, 1) }
+
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("codelab-lan-\(UUID().uuidString)")
+        let runner = PrivilegedPortRunner()
+        let service = try ProjectService(paths: CodeLabPaths(supportDirectory: root), runner: runner)
+        service.lanAddressProvider = { "192.168.0.15" }
+        var settings = service.settings
+        settings.httpPort = 80
+        settings.httpsPort = 443
+        try service.updateSettings(settings)
+
+        do {
+            _ = try await service.setLANSharing(true)
+            XCTFail("deveria recusar")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.contains("Allow privileged port forwarding"), error.localizedDescription)
+            XCTAssertTrue(error.localizedDescription.contains("Nada mudou"))
+        }
+        XCTAssertFalse(service.settings.isLANSharingEnabled)
+        XCTAssertNil(service.lanBinding)
+        XCTAssertFalse(runner.recorded.contains { $0.first == "compose" }, "não pode mexer no ambiente")
+        let run = try XCTUnwrap(runner.recorded.first { $0.first == "run" })
+        XCTAssertTrue(run.contains("192.168.0.15:443:443"))
+        XCTAssertTrue(run.contains("--rm"))
+    }
+
+    func testPortProblemMessages() {
+        XCTAssertTrue(ProjectService.lanPortProblem("port is already allocated", address: "10.0.0.10").contains("Outro programa"))
+        XCTAssertTrue(ProjectService.lanPortProblem("Cannot bind privileged port 80", address: "10.0.0.10").contains("Docker Desktop"))
+    }
+}

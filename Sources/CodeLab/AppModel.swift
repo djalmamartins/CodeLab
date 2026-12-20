@@ -46,6 +46,8 @@ final class AppModel {
     var lanCode: PairingCode?
     /// Erro do servidor de pareamento (ex.: porta em uso). nil = tudo certo.
     var lanServerProblem: String?
+    /// O Docker recusou publicar no IP da rede (ex.: opção do Docker Desktop desligada).
+    var lanBlocked: String?
     var lanAddress: String? { service.lanAddress }
 
     init() {
@@ -155,6 +157,7 @@ final class AppModel {
     func refreshLAN() {
         lanDevices = lanPairing.devices
         lanCode = lanPairing.currentCode()
+        lanBlocked = service.lanBlockedReason
     }
 
     /// Liga o servidor de pareamento (Bonjour + porta 47801) quando o compartilhamento está ligado.
