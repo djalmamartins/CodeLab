@@ -12,6 +12,7 @@ struct ProjectDetailView: View {
     @State private var domainsDraft = ""
     @State private var editingSubdomains = false
     @State private var editingServers = false
+    @State private var editingLogins = false
     @State private var found: [SubdomainDiscovery.Suggestion] = []
 
     private var taken: [SubdomainDiscovery.Taken] { SubdomainDiscovery.taken(for: project, in: model.projects) }
@@ -69,6 +70,7 @@ struct ProjectDetailView: View {
         }
         .sheet(isPresented: $editingSubdomains) { SubdomainsSheet(project: project) }
         .sheet(isPresented: $editingServers) { ServersSheet(project: project) }
+        .sheet(isPresented: $editingLogins) { TestLoginsSheet(project: project) }
         .confirmationDialog("Remover \(project.name) do CodeLab?", isPresented: $confirmingRemoval) {
             Button("Remover", role: .destructive) { Task { await model.remove(project) } }
         } message: {
@@ -253,6 +255,25 @@ struct ProjectDetailView: View {
                     } else {
                         Text("Só neste Mac").foregroundStyle(.secondary)
                     }
+                }
+            }
+            GridRow {
+                Text("Logins de teste").foregroundStyle(.secondary)
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    if let logins = project.testLogins, !logins.isEmpty {
+                        VStack(alignment: .leading, spacing: 2) {
+                            ForEach(logins) { login in
+                                Text("\(login.label.isEmpty ? "Login" : login.label): \(login.user)  ·  \(login.host ?? project.domain)")
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                                    .textSelection(.enabled)
+                            }
+                        }
+                    } else {
+                        Text("Nenhum")
+                    }
+                    Button("Editar…") { editingLogins = true }
+                        .controlSize(.small)
                 }
             }
             GridRow {

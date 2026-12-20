@@ -59,6 +59,8 @@ public struct Project: Codable, Identifiable, Hashable, Sendable {
     /// Liberado na rede local: outros computadores (com o CodeLab Connect) abrem este projeto.
     /// Só vale com "Compartilhar na rede" ligado nos Ajustes.
     public var sharedOnLAN: Bool?
+    /// Logins de teste dos ambientes do projeto, mostrados no CodeLab Connect de quem testa.
+    public var testLogins: [TestLogin]?
 
     public var isSharedOnLAN: Bool { sharedOnLAN == true }
 

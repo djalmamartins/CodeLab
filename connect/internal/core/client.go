@@ -39,6 +39,17 @@ type SharedProject struct {
 	URL  string `json:"url"`
 	// Subdomínios e domínios extras do projeto (https://status.cartilha.lab…).
 	Subdomains []string `json:"subdomains,omitempty"`
+	// Logins de teste dos ambientes (Mac 2.5.3+).
+	Logins []TestLogin `json:"logins,omitempty"`
+}
+
+// TestLogin: usuário de teste de um ambiente, cadastrado no Mac para quem testa saber com que entrar.
+type TestLogin struct {
+	Label    string `json:"label"`
+	URL      string `json:"url"`
+	User     string `json:"user"`
+	Password string `json:"password"`
+	Note     string `json:"note,omitempty"`
 }
 
 // ErrUnpaired: o Mac não reconhece mais este computador (foi removido em Ajustes › Rede local).

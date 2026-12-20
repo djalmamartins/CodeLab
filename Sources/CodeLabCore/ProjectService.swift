@@ -492,6 +492,25 @@ public final class ProjectService: @unchecked Sendable {
         return projects[index]
     }
 
+    /// Troca os logins de teste do projeto. Não mexe no Apache: só no projects.json e na lista da rede.
+    @discardableResult
+    public func setTestLogins(_ logins: [TestLogin], for project: Project) throws -> Project {
+        guard let index = projects.firstIndex(where: { $0.id == project.id }) else {
+            throw CodeLabError.commandFailed("Projeto não encontrado.")
+        }
+        let cleaned = logins.map { $0.cleaned() }
+        for login in cleaned { try login.validate() }
+        let previous = projects[index]
+        projects[index].testLogins = cleaned.isEmpty ? nil : cleaned
+        do {
+            try projectsFile.save(projects)
+        } catch {
+            projects[index] = previous
+            throw error
+        }
+        return projects[index]
+    }
+
     /// Troca os subdomínios de um projeto (api.<nome>.lab → pasta, redirecionamento ou proxy) e reaplica.
     /// Pastas podem vir relativas à pasta do projeto; precisam estar dentro da pasta raiz, que é o que o Docker enxerga.
     /// Uma pasta que ainda não existe é criada, com uma página simples para não dar 403.

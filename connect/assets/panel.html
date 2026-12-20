@@ -11,7 +11,7 @@
   @media (prefers-color-scheme: dark) { :root { --bg:#0f1024; --card:#181a33; --text:#eceefa; --muted:#9a9db8; --line:#2a2d4d; } }
   * { box-sizing: border-box; }
   body { margin:0; font: 15px/1.5 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif; background:var(--bg); color:var(--text); }
-  main { max-width: 720px; margin: 0 auto; padding: 32px 24px 48px; }
+  main { max-width: 760px; margin: 0 auto; padding: 32px 24px 48px; }
   header { display:flex; align-items:center; gap:14px; margin-bottom: 24px; }
   header img { width:52px; height:52px; border-radius:12px; }
   h1 { font-size: 24px; margin:0; font-weight:600; }
@@ -26,13 +26,39 @@
   .off { color:var(--muted); background: color-mix(in srgb, var(--muted) 14%, transparent); }
   .bad { color:var(--bad); background: color-mix(in srgb, var(--bad) 12%, transparent); }
   .muted { color:var(--muted); }
-  .projects { list-style:none; padding:0; margin:12px 0 0; display:grid; gap:6px; }
-  .projects a { color:var(--accent); text-decoration:none; font-weight:500; }
-  .projects a:hover { text-decoration:underline; }
+  .mac-head { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+  .mac-head .grow b { font-size:16px; }
+  .link-btn { background:none; border:none; color:var(--muted); padding:4px 8px; font-weight:500; }
+  .link-btn:hover { color:var(--bad); }
+  .project { margin-top:16px; border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+  .project-head { display:flex; align-items:center; gap:14px; padding:14px 16px;
+                  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 10%, transparent), color-mix(in srgb, var(--accent2) 10%, transparent)); }
+  .avatar { width:40px; height:40px; border-radius:10px; display:grid; place-items:center; flex:none; font-weight:700; font-size:18px; color:#fff;
+            background: linear-gradient(135deg, var(--accent), var(--accent2)); text-transform:uppercase; }
+  .project-head .grow { min-width:0; }
+  .project-head .title { font-size:17px; font-weight:600; }
+  .host { color:var(--muted); font-size:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .envs { display:grid; }
+  .env { padding:10px 16px; border-top:1px solid var(--line); }
+  .env-row { display:flex; align-items:center; gap:12px; }
+  .env-row .name { flex:1; min-width:0; font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .env-row .name small { color:var(--muted); font-weight:400; }
+  .open { display:inline-flex; align-items:center; gap:6px; padding:6px 14px; }
+  .open svg { width:14px; height:14px; }
+  .logins { display:grid; gap:8px; margin-top:10px; }
+  .login { display:grid; grid-template-columns: auto 1fr; gap:4px 14px; align-items:center; font-size:14px;
+           background: var(--bg); border:1px solid var(--line); border-radius:10px; padding:10px 12px; }
+  .login .who { grid-column: 1 / -1; font-weight:600; display:flex; align-items:center; gap:8px; }
+  .login .who::before { content:"🔑"; font-size:13px; }
+  .login .k { color:var(--muted); font-size:13px; }
+  .login .v { display:flex; align-items:center; gap:6px; min-width:0; }
+  .login .v code { font-size:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; user-select:all; }
+  .login .note { grid-column: 1 / -1; }
+  .mini { font-size:12px; font-weight:600; padding:3px 9px; border-radius:6px; }
+  .mini.done { color:var(--ok); border-color: var(--ok); }
+  .empty { padding:12px 16px; border-top:1px solid var(--line); }
   .update { border-color: var(--accent); }
   .update progress { width:100%; height:8px; margin-top:12px; accent-color: var(--accent); }
-  .subdomains { list-style:none; padding:0 0 0 16px; margin:4px 0 0; display:grid; gap:4px; border-left:2px solid rgba(127,127,127,.25); }
-  .subdomains a { font-weight:400; }
   button { font:inherit; font-weight:600; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--text); padding:7px 14px; cursor:pointer; }
   button.primary { background: linear-gradient(135deg, var(--accent), var(--accent2)); color:#fff; border:none; }
   button:disabled { opacity:.5; cursor:default; }
@@ -73,9 +99,9 @@
   </section>
 
   <section>
-    <h2>CodeLab na rede</h2>
+    <h2 id="network-title">CodeLab na rede</h2>
     <div id="available"></div>
-    <div class="card">
+    <div class="card" id="pair-help">
       <p style="margin-top:0">No Mac, abra <b>CodeLab › Ajustes › Rede local</b>, ligue <b>Compartilhar projetos na rede</b> e clique em <b>Parear um computador</b>. Digite aqui o código que aparecer.</p>
       <details id="manual">
         <summary>O Mac não aparece? Digite o IP dele</summary>
@@ -123,7 +149,60 @@ document.addEventListener("DOMContentLoaded", () => {
     refresh();
   });
 });
-const link = url => el("a", { href: url, onclick: ev => { ev.preventDefault(); api("open", { url }); } }, url.replace(/^https?:\/\//, ""));
+const bare = url => url.replace(/^https?:\/\//, "").replace(/\/$/, "");
+const openIcon = () => { const n = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  n.setAttribute("viewBox", "0 0 16 16"); n.innerHTML = '<path d="M9 2h5v5M14 2 7 9M12 9.5V13a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>'; return n; };
+const openButton = (url, primary) => el("button", { class: "open" + (primary ? " primary" : ""), title: url,
+  onclick: () => api("open", { url }) }, openIcon(), "Abrir");
+
+async function copy(text, button) {
+  try { await navigator.clipboard.writeText(text); }
+  catch { const t = el("textarea", {}, text); document.body.append(t); t.select(); document.execCommand("copy"); t.remove(); }
+  const old = button.textContent; button.textContent = "Copiado"; button.classList.add("done");
+  setTimeout(() => { button.textContent = old; button.classList.remove("done"); }, 1500);
+}
+
+const shown = new Set(); // senhas que a pessoa pediu para ver (continua aberta entre atualizações da tela)
+function loginCard(login) {
+  const key = login.url + "|" + login.user + "|" + login.label;
+  const secret = el("code", {}, shown.has(key) ? login.password : "•".repeat(Math.min(Math.max(login.password.length, 6), 12)));
+  const eye = el("button", { class: "mini", onclick: () => {
+    shown.has(key) ? shown.delete(key) : shown.add(key);
+    secret.textContent = shown.has(key) ? login.password : "•".repeat(Math.min(Math.max(login.password.length, 6), 12));
+    eye.textContent = shown.has(key) ? "Ocultar" : "Mostrar";
+  } }, shown.has(key) ? "Ocultar" : "Mostrar");
+  const copyBtn = text => { const b = el("button", { class: "mini" }, "Copiar"); b.addEventListener("click", () => copy(text, b)); return b; };
+  return el("div", { class: "login" },
+    el("div", { class: "who" }, login.label || "Login"),
+    login.user ? el("span", { class: "k" }, "Usuário") : null,
+    login.user ? el("div", { class: "v" }, el("code", {}, login.user), copyBtn(login.user)) : null,
+    login.password ? el("span", { class: "k" }, "Senha") : null,
+    login.password ? el("div", { class: "v" }, secret, eye, copyBtn(login.password)) : null,
+    login.note ? el("div", { class: "note muted" }, login.note) : null);
+}
+
+function projectCard(p) {
+  const urls = [p.url, ...(p.subdomains || [])];
+  const logins = p.logins || [];
+  const loginsFor = u => logins.filter(l => bare(l.url) === bare(u) || (u === p.url && !urls.some(x => bare(x) === bare(l.url))));
+  const env = (u, main) => {
+    const mine = loginsFor(u);
+    return el("div", { class: "env" },
+      el("div", { class: "env-row" },
+        el("div", { class: "name" }, bare(u), main ? el("small", {}, "  · site principal") : null,
+          mine.length ? el("small", {}, `  · ${mine.length} ${mine.length === 1 ? "login" : "logins"}`) : null),
+        openButton(u, false)),
+      mine.length ? el("div", { class: "logins" }, mine.map(loginCard)) : null);
+  };
+  return el("div", { class: "project" },
+    el("div", { class: "project-head" },
+      el("div", { class: "avatar" }, (p.name || "?").slice(0, 1)),
+      el("div", { class: "grow" },
+        el("div", { class: "title" }, p.name),
+        el("div", { class: "host" }, `${urls.length} ${urls.length === 1 ? "endereço" : "endereços"}` + (logins.length ? ` · ${logins.length} ${logins.length === 1 ? "login de teste" : "logins de teste"}` : ""))),
+      openButton(p.url, true)),
+    el("div", { class: "envs" }, urls.map((u, i) => env(u, i === 0))));
+}
 const el = (tag, attrs = {}, ...kids) => {
   const n = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
@@ -173,23 +252,31 @@ function render(state) {
   const paired = document.getElementById("paired");
   document.getElementById("paired-section").hidden = !st.servers.length;
   paired.replaceChildren(...st.servers.map(s => el("div", { class: "card" },
-    el("div", { class: "row" },
+    el("div", { class: "mac-head" },
       el("div", { class: "grow" },
         el("b", {}, s.name), " ",
         el("span", { class: "pill " + (s.unpaired ? "bad" : s.online ? "on" : "off") },
           s.unpaired ? "removido no Mac" : s.online ? "conectado" : "fora da rede"),
         el("div", { class: "muted" }, s.address ? `IP ${s.address}` : "")),
-      el("button", { onclick: async () => {
+      el("button", { class: "link-btn", title: "Os endereços .lab deste Mac saem deste computador", onclick: async () => {
         if (!confirm(`Esquecer ${s.name}? Os endereços .lab dele saem deste computador.`)) return;
         await api("forget", { name: s.name }); refresh();
       } }, "Esquecer")),
     s.problem && !s.online ? el("p", { class: "note" }, s.problem) : null,
-    s.projects && s.projects.length ? el("ul", { class: "projects" }, s.projects.map(p =>
-      el("li", {}, link(p.url), " ", el("span", { class: "muted" }, "· " + p.name),
-        p.subdomains && p.subdomains.length ? el("ul", { class: "subdomains" }, p.subdomains.map(u => el("li", {}, link(u)))) : null))) :
+    s.projects && s.projects.length ? s.projects.map(projectCard) :
       (s.online ? el("p", { class: "note" }, "Nenhum projeto liberado. No Mac, abra o projeto e ligue “Liberar na rede”.") : null)
   )));
 
+  // Já pareado: o passo a passo de parear fica escondido num botão, para os projetos aparecerem primeiro.
+  const help = document.getElementById("pair-help");
+  document.getElementById("network-title").textContent = st.paired ? "Parear outro Mac" : "CodeLab na rede";
+  if (st.paired && !help.dataset.toggled) {
+    help.hidden = true;
+    if (!document.getElementById("show-help")) {
+      help.before(el("button", { id: "show-help", class: "link-btn", style: "padding-left:0", onclick: ev => {
+        help.dataset.toggled = "1"; help.hidden = false; ev.target.remove(); } }, "Mostrar como parear outro Mac…"));
+    }
+  }
   if (!editing) {
     const available = document.getElementById("available");
     available.replaceChildren(...(st.available || []).map(f => {
@@ -200,7 +287,7 @@ function render(state) {
       return el("div", { class: "card" }, form, box);
     }));
     if (!(st.available || []).length) {
-      available.replaceChildren(el("p", { class: "note" }, st.paired ? "Nenhum outro CodeLab novo na rede." : "Procurando… Se demorar, confira se este computador está na mesma rede (Wi-Fi ou cabo) que o Mac."));
+      available.replaceChildren(st.paired ? "" : el("p", { class: "note" }, "Procurando… Se demorar, confira se este computador está na mesma rede (Wi-Fi ou cabo) que o Mac."));
     }
   }
   renderUpdate(st.update, state.version);

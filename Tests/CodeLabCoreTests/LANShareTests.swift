@@ -123,6 +123,31 @@ final class LANShareTests: XCTestCase {
         XCTAssertEqual(more.projects[0].subdomains, ["https://novidade.cartilha.lab", "https://status.cartilha.lab"])
     }
 
+    func testManifestCarriesTestLogins() throws {
+        var cartilha = Project(name: "cartilha", path: "/p/cartilha", documentRoot: "public")
+        cartilha.sharedOnLAN = true
+        cartilha.testLogins = [
+            TestLogin(label: "Administrador", user: "admin@cartilha", password: "123456"),
+            TestLogin(label: "Professor", host: " https://Professor.cartilha.lab/ ", user: "prof", password: "abc", note: "  ").cleaned(),
+        ]
+        let manifest = LANShareManifest.make(server: "Mac", address: nil, settings: CodeLabSettings(), projects: [cartilha],
+                                             registered: RegisteredHosts(), hasCertificate: { _ in true }, certificateAuthority: nil)
+        let logins = try XCTUnwrap(manifest.projects.first?.logins)
+        XCTAssertEqual(logins.map(\.label), ["Administrador", "Professor"])
+        XCTAssertTrue(logins[0].url.hasSuffix("://cartilha.lab") || logins[0].url.contains("cartilha.lab"))
+        XCTAssertTrue(logins[1].url.contains("professor.cartilha.lab"))
+        XCTAssertNil(logins[1].note)
+        // O endereço só do curinga entra no hosts do Windows para abrir.
+        XCTAssertTrue(manifest.hosts.contains("professor.cartilha.lab"))
+
+        XCTAssertThrowsError(try TestLogin(label: "Vazio", user: "", password: "").validate())
+        // Projeto não liberado não manda logins.
+        cartilha.sharedOnLAN = nil
+        let none = LANShareManifest.make(server: "Mac", address: nil, settings: CodeLabSettings(), projects: [cartilha],
+                                         registered: RegisteredHosts(), hasCertificate: { _ in true }, certificateAuthority: nil)
+        XCTAssertTrue(none.projects.isEmpty)
+    }
+
     func testFindsSubdomainsInAccessLogsAndCode() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("codelab-reg-\(UUID().uuidString)")
         let logs = root.appendingPathComponent("logs"), code = root.appendingPathComponent("cartilha")

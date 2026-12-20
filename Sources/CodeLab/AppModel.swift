@@ -454,6 +454,19 @@ final class AppModel {
         }
     }
 
+    /// Salva os logins de teste. Devolve true quando deu certo, para a folha poder fechar.
+    func setTestLogins(_ logins: [TestLogin], for project: Project) -> Bool {
+        errorMessage = nil
+        do {
+            try service.setTestLogins(logins, for: project)
+            projects = service.projects
+            return true
+        } catch {
+            errorMessage = error.localizedDescription
+            return false
+        }
+    }
+
     /// Abre o Terminal já conectado por SSH ao servidor, na pasta do projeto lá.
     func openServerShell(_ server: RemoteServer, for project: Project) {
         do {

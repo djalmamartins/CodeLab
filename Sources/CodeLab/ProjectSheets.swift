@@ -545,3 +545,90 @@ struct ServersSheet: View {
         return path.hasPrefix(home + "/") ? "~/" + path.dropFirst(home.count + 1) : path
     }
 }
+
+/// Logins de teste de cada ambiente do projeto. Aparecem no CodeLab Connect de quem abre o projeto pela rede.
+struct TestLoginsSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let project: Project
+
+    @State private var logins: [TestLogin]
+
+    init(project: Project) {
+        self.project = project
+        _logins = State(initialValue: project.testLogins ?? [])
+    }
+
+    /// Endereços para escolher: o principal, os subdomínios e os domínios extras.
+    private var hosts: [String] {
+        var list = [project.domain] + project.subdomainHosts + (project.extraDomains ?? [])
+        for login in logins { if let host = login.host, !list.contains(host) { list.append(host) } }
+        return list
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Form {
+                if logins.isEmpty {
+                    Section {
+                        Text("Nenhum login. Cadastre os usuários de teste de \(project.name) (administrador, aluno, professor…) para quem testa pelo CodeLab Connect saber com qual entrar em cada ambiente.")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                ForEach($logins) { $login in
+                    Section {
+                        TextField("Para quem", text: $login.label, prompt: Text("Administrador"))
+                        HStack {
+                            TextField("Ambiente", text: Binding(
+                                get: { login.host ?? "" },
+                                set: { login.host = $0.isEmpty ? nil : $0 }
+                            ), prompt: Text(project.domain))
+                            Menu {
+                                ForEach(hosts, id: \.self) { host in
+                                    Button(host) { login.host = host == project.domain ? nil : host }
+                                }
+                            } label: {
+                                Image(systemName: "chevron.down")
+                            }
+                            .menuStyle(.borderlessButton)
+                            .fixedSize()
+                            .help("Escolher um endereço do projeto")
+                        }
+                        TextField("Usuário", text: $login.user, prompt: Text("admin@\(project.domain)"))
+                        TextField("Senha", text: $login.password, prompt: Text("Senha de teste"))
+                            .font(.body.monospaced())
+                        HStack(alignment: .firstTextBaseline) {
+                            TextField("Observação", text: Binding(
+                                get: { login.note ?? "" },
+                                set: { login.note = $0 }
+                            ), prompt: Text("Opcional: ex. turma 5º A"))
+                            Button("Remover", systemImage: "minus.circle.fill", role: .destructive) {
+                                logins.removeAll { $0.id == login.id }
+                            }
+                            .labelStyle(.iconOnly)
+                            .buttonStyle(.borderless)
+                            .foregroundStyle(.secondary)
+                        }
+                    } header: {
+                        Text(login.label.isEmpty ? "Login" : login.label)
+                    }
+                }
+                Section {
+                    Button("Adicionar login", systemImage: "plus") {
+                        logins.append(TestLogin(label: logins.isEmpty ? "Administrador" : "", user: "", password: ""))
+                    }
+                    .buttonStyle(.borderless)
+                } footer: {
+                    Text("Use só usuários de teste: estes logins aparecem, com a senha, no CodeLab Connect dos computadores pareados quando o projeto está liberado na rede. Nunca coloque aqui senhas de produção.")
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .formStyle(.grouped)
+
+            SheetButtons(confirmTitle: "Salvar", canConfirm: model.activity == nil) {
+                if model.setTestLogins(logins, for: project) { dismiss() }
+            }
+        }
+        .frame(width: 560, height: 560)
+    }
+}
