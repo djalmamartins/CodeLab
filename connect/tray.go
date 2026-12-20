@@ -172,7 +172,7 @@ func runTray(openAtStart bool) error {
 		}
 		systray.AddSeparator()
 		panelItem := systray.AddMenuItem("Abrir painel…", "Parear com um Mac e ver os projetos")
-		rescan := systray.AddMenuItem("Procurar de novo", "Procurar o CodeLab na rede agora")
+		checkUpdate := systray.AddMenuItem("Procurar atualização", "Ver se há uma versão nova do CodeLab Connect")
 		startup := systray.AddMenuItemCheckbox("Abrir ao entrar no Windows", "Abrir o CodeLab Connect sozinho ao entrar no Windows", startupEnabled())
 		systray.AddSeparator()
 		remove := systray.AddMenuItem("Desinstalar…", "Remover o app, os nomes .lab e os certificados")
@@ -183,11 +183,32 @@ func runTray(openAtStart bool) error {
 				select {
 				case <-panelItem.ClickedCh:
 					openPanel(panel)
-				case <-rescan.ClickedCh:
-					statusItem.SetTitle("Procurando o CodeLab na rede…")
+				case <-checkUpdate.ClickedCh:
+					// Rescan também procura o Mac de novo e versão nova do app.
+					checkUpdate.SetTitle("Procurando atualização…")
+					checkUpdate.Disable()
 					_ = backend.Rescan()
-					time.Sleep(4 * time.Second)
+					time.Sleep(5 * time.Second)
 					refresh()
+					checkUpdate.SetTitle("Procurar atualização")
+					checkUpdate.Enable()
+					st, err := backend.Status()
+					switch {
+					case err != nil:
+						showError(err)
+					case st.Update != nil && st.Update.Error != "":
+						showError(fmt.Errorf("não deu para procurar atualização: %s", st.Update.Error))
+					case st.Update != nil && core.NewerVersion(st.Update.Available, Version):
+						if confirm("A versão " + st.Update.Available + " do CodeLab Connect está disponível (você tem a " + Version + "). Atualizar agora?") {
+							if err := backend.InstallUpdate(); err != nil {
+								showError(err)
+							} else {
+								openPanel(panel)
+							}
+						}
+					default:
+						showInfo("Você já está na versão mais recente do CodeLab Connect (" + Version + ").")
+					}
 				case <-startup.ClickedCh:
 					want := !startup.Checked()
 					if err := setStartup(want); err != nil {

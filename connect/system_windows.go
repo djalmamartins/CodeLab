@@ -729,7 +729,7 @@ const (
 
 var updateHTTP = &http.Client{Timeout: 2 * time.Minute}
 
-// autoUpdate procura versão nova logo depois de ligar, a cada hora e no "Procurar de novo", e só avisa
+// autoUpdate procura versão nova logo depois de ligar, a cada hora e no "Procurar atualização", e só avisa
 // (o painel e o menu mostram "Atualizar"). Quando o usuário manda instalar, baixa mostrando o progresso,
 // confere o SHA-256, troca o .exe instalado e avisa em `updated` para o serviço se reiniciar.
 func autoUpdate(ctx context.Context, updated chan<- struct{}) {

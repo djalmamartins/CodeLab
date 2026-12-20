@@ -88,7 +88,7 @@ func (c *controlServer) handler() http.Handler {
 			return
 		}
 		c.wake()
-		select { // "Procurar de novo" também procura versão nova do app
+		select { // "Procurar atualização" também procura versão nova do app
 		case checkUpdateNow <- struct{}{}:
 		default:
 		}
@@ -200,7 +200,7 @@ func (r *updateRecord) get() *core.UpdateStatus {
 // installUpdateNow: o usuário clicou em "Atualizar" (painel ou menu).
 var installUpdateNow = make(chan struct{}, 1)
 
-// checkUpdateNow pede ao serviço que procure versão nova já (menu "Procurar de novo").
+// checkUpdateNow pede ao serviço que procure versão nova já (menu "Procurar atualização").
 var checkUpdateNow = make(chan struct{}, 1)
 
 // runEngine: o laço do serviço. Começa desligado até a bandeja dizer que está aberta.
