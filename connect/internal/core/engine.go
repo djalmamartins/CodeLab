@@ -157,10 +157,7 @@ func (e *Engine) Sync(ctx context.Context) Status {
 		// Nomes ficam enquanto o Mac responde, ou por poucas tentativas depois que ele some.
 		if srv.Manifest != nil && !srv.Unpaired && e.misses[srv.Name] < e.GraceMisses {
 			m := srv.Manifest
-			macIP := m.Address
-			if !ValidIPv4(macIP) {
-				macIP = srv.Address
-			}
+			macIP := MacTarget(m, srv.Address)
 			target := macIP
 			if m.LANHTTPPort > 0 && m.LANHTTPSPort > 0 {
 				// Ponte local: nomes → 127.77.0.N; 127.77.0.N:80/443 → Mac:47880/47843.
@@ -487,4 +484,18 @@ func orDefault(v, d int) int {
 		return d
 	}
 	return v
+}
+
+// MacTarget escolhe o IP do Mac para onde repassar. Um Mac com cabo e Wi-Fi tem dois IPs; o que
+// respondeu a este computador é o que certamente funciona, se o Mac disser que publicou nele.
+func MacTarget(m *Manifest, reached string) string {
+	for _, a := range m.Addresses {
+		if a == reached && ValidIPv4(a) {
+			return a
+		}
+	}
+	if ValidIPv4(m.Address) {
+		return m.Address
+	}
+	return reached
 }

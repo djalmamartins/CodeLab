@@ -65,6 +65,12 @@ final class LANShareTests: XCTestCase {
         XCTAssertTrue(on.contains("  httpd:\n    ports:\n      - \"192.168.0.15:80:8080\"\n      - \"192.168.0.15:443:8443\""))
         XCTAssertFalse(on.contains("0.0.0.0"))
 
+        // Cabo e Wi-Fi: publica nos dois IPs.
+        let two = ProjectContainers.composeFile(for: [project], lan: .init(addresses: ["10.0.0.10", "10.0.0.34"], httpPort: 47880, httpsPort: 47843))
+        XCTAssertTrue(two.contains("\"10.0.0.10:47880:8080\"") && two.contains("\"10.0.0.34:47843:8443\""))
+        XCTAssertEqual(LANAddress.ordered(from: [("en1", "10.0.0.34"), ("en0", "10.0.0.10"), ("bridge100", "192.168.64.1"), ("utun3", "10.8.0.2")]),
+                       ["10.0.0.10", "10.0.0.34"])
+
         // Sem projetos, só a entrada da rede.
         XCTAssertTrue(ProjectContainers.composeFile(for: [], lan: lan).contains("192.168.0.15:80:8080"))
 
@@ -231,7 +237,7 @@ final class LANSharingSafetyTests: XCTestCase {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("codelab-lan-\(UUID().uuidString)")
         let runner = PrivilegedPortRunner()
         let service = try ProjectService(paths: CodeLabPaths(supportDirectory: root), runner: runner)
-        service.lanAddressProvider = { "192.168.0.15" }
+        service.lanAddressProvider = { ["192.168.0.15", "192.168.0.16"] }
         var settings = service.settings
         settings.httpPort = 80
         settings.httpsPort = 443
@@ -250,6 +256,7 @@ final class LANSharingSafetyTests: XCTestCase {
         let run = try XCTUnwrap(runner.recorded.first { $0.first == "run" })
         XCTAssertTrue(run.contains("192.168.0.15:47843:443"))
         XCTAssertTrue(run.contains("192.168.0.15:47880:80"))
+        XCTAssertTrue(run.contains("192.168.0.16:47880:80"), "cabo e Wi-Fi: testa os dois IPs")
         XCTAssertTrue(run.contains("--rm"))
     }
 

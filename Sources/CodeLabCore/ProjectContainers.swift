@@ -5,14 +5,19 @@ import Foundation
 public enum ProjectContainers {
     /// Entrada da rede local: o Docker publica IP do Mac:47880/47843 → 8080/8443 do Apache.
     public struct LANBinding: Equatable, Sendable {
-        public var address: String
+        /// Todos os IPs privados do Mac (cabo e Wi-Fi podem estar ligados ao mesmo tempo).
+        public var addresses: [String]
         public var httpPort: Int
         public var httpsPort: Int
 
-        public init(address: String, httpPort: Int, httpsPort: Int) {
-            self.address = address
+        public init(addresses: [String], httpPort: Int, httpsPort: Int) {
+            self.addresses = addresses
             self.httpPort = httpPort
             self.httpsPort = httpsPort
+        }
+
+        public init(address: String, httpPort: Int, httpsPort: Int) {
+            self.init(addresses: [address], httpPort: httpPort, httpsPort: httpsPort)
         }
     }
 
@@ -31,11 +36,13 @@ public enum ProjectContainers {
         }
         if let lan {
             // Soma às portas do compose.yaml (que ficam em 127.0.0.1). Só no IP da rede local, nunca em 0.0.0.0.
-            lines += [
-                "    ports:",
-                "      - \(yamlQuoted("\(lan.address):\(lan.httpPort):\(LANShare.containerHTTPPort)"))",
-                "      - \(yamlQuoted("\(lan.address):\(lan.httpsPort):\(LANShare.containerHTTPSPort)"))",
-            ]
+            lines.append("    ports:")
+            for address in lan.addresses {
+                lines += [
+                    "      - \(yamlQuoted("\(address):\(lan.httpPort):\(LANShare.containerHTTPPort)"))",
+                    "      - \(yamlQuoted("\(address):\(lan.httpsPort):\(LANShare.containerHTTPSPort)"))",
+                ]
+            }
         }
         if !networks.isEmpty {
             // O Apache entra nas redes dos projetos que têm ambiente Docker próprio.

@@ -16,6 +16,7 @@ import (
 type Manifest struct {
 	Server               string          `json:"server"`
 	Address              string          `json:"address,omitempty"`
+	Addresses            []string        `json:"addresses,omitempty"`
 	HTTPPort             int             `json:"httpPort"`
 	HTTPSPort            int             `json:"httpsPort"`
 	LANHTTPPort          int             `json:"lanHTTPPort,omitempty"`

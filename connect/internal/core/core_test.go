@@ -347,3 +347,19 @@ func TestDNSAnswersWildcards(t *testing.T) {
 		t.Error("connect.lab não foi liberado e deveria dar NXDOMAIN")
 	}
 }
+
+func TestMacTargetPrefersReachedAddress(t *testing.T) {
+	m := &Manifest{Address: "10.0.0.10", Addresses: []string{"10.0.0.10", "10.0.0.34"}}
+	if got := MacTarget(m, "10.0.0.34"); got != "10.0.0.34" {
+		t.Fatalf("got %s", got)
+	}
+	if got := MacTarget(m, "10.0.0.99"); got != "10.0.0.10" {
+		t.Fatalf("got %s", got)
+	}
+	if got := MacTarget(&Manifest{Address: "10.0.0.10"}, "10.0.0.34"); got != "10.0.0.10" {
+		t.Fatalf("versão antiga do Mac: got %s", got)
+	}
+	if got := MacTarget(&Manifest{}, "10.0.0.34"); got != "10.0.0.34" {
+		t.Fatalf("got %s", got)
+	}
+}

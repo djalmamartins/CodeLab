@@ -14,7 +14,8 @@ struct NetworkShareSection: View {
             .disabled(model.activity != nil)
 
             if model.settings.isLANSharingEnabled {
-                LabeledContent("Endereço deste Mac", value: model.lanAddress ?? "Sem rede local agora")
+                LabeledContent(model.lanAddresses.count > 1 ? "Endereços deste Mac" : "Endereço deste Mac",
+                               value: model.lanAddresses.isEmpty ? "Sem rede local agora" : model.lanAddresses.joined(separator: ", "))
                 LabeledContent("Projetos liberados") {
                     let shared = model.projects.filter(\.isSharedOnLAN).map(\.name)
                     Text(shared.isEmpty ? "Nenhum. Libere na tela de cada projeto." : shared.joined(separator: ", "))

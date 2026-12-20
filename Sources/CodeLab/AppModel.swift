@@ -49,6 +49,7 @@ final class AppModel {
     /// O Docker recusou publicar no IP da rede (ex.: opção do Docker Desktop desligada).
     var lanBlocked: String?
     var lanAddress: String? { service.lanAddress }
+    var lanAddresses: [String] { service.lanAddresses }
 
     init() {
         var initialError: String?

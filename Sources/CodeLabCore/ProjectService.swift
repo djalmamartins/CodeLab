@@ -75,14 +75,17 @@ public final class ProjectService: @unchecked Sendable {
     // MARK: - Rede local
 
     /// IP deste Mac na rede local. Fica guardado para o app perceber quando ele muda (outro Wi-Fi, DHCP).
-    public private(set) var lanAddress: String?
+    public var lanAddress: String? { lanAddresses.first }
+    /// Todos os IPs privados (o principal primeiro). Com cabo e Wi-Fi ligados há dois, e o Bonjour
+    /// pode entregar qualquer um ao outro computador, então as portas são publicadas em todos.
+    public private(set) var lanAddresses: [String] = []
     /// Para testes e para quem quer fixar o IP.
-    public var lanAddressProvider: @Sendable () -> String? = { LANAddress.primaryIPv4() }
+    public var lanAddressProvider: @Sendable () -> [String] = { LANAddress.allPrivateIPv4() }
 
     /// Com o compartilhamento ligado, a entrada da rede no Apache; sem ele (ou sem rede), nada.
     var lanBinding: ProjectContainers.LANBinding? {
-        guard settings.isLANSharingEnabled, lanBlockedReason == nil, let address = lanAddress else { return nil }
-        return .init(address: address, httpPort: settings.effectiveLANHTTPPort, httpsPort: settings.effectiveLANHTTPSPort)
+        guard settings.isLANSharingEnabled, lanBlockedReason == nil, !lanAddresses.isEmpty else { return nil }
+        return .init(addresses: lanAddresses, httpPort: settings.effectiveLANHTTPPort, httpsPort: settings.effectiveLANHTTPSPort)
     }
 
     /// Por que o Docker recusou publicar o Apache no IP da rede (ex.: Docker Desktop sem
@@ -93,22 +96,23 @@ public final class ProjectService: @unchecked Sendable {
     /// Assim um "ports are not available" nunca acontece no meio do `up` (que deixaria o Apache fora do ar).
     func checkLANPorts() async -> String? {
         guard settings.isLANSharingEnabled, let address = lanAddress, let dockerPath = docker.dockerPath else { return nil }
-        // Já publicado (compartilhamento ligado e funcionando): nada a testar, as portas estão em uso pelo próprio Apache.
-        if let ports = try? await runner.run(dockerPath, ["port", "codelab-httpd-1"]), ports.succeeded,
-           ports.stdout.contains("\(address):\(settings.effectiveLANHTTPPort)") {
-            return nil
+        // Já publicado em todos os IPs (compartilhamento ligado e funcionando): nada a testar, as portas
+        // estão em uso pelo próprio Apache.
+        let http = settings.effectiveLANHTTPPort, https = settings.effectiveLANHTTPSPort
+        var pending = lanAddresses
+        if let ports = try? await runner.run(dockerPath, ["port", "codelab-httpd-1"]), ports.succeeded {
+            pending.removeAll { ports.stdout.contains("\($0):\(http)") }
         }
+        guard !pending.isEmpty else { return nil }
         guard let image = try? await runner.run(dockerPath, ["inspect", "codelab-httpd-1", "--format", "{{.Image}}"]),
               image.succeeded else { return nil }
         let imageID = image.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !imageID.isEmpty else { return nil }
         let check = try? await runner.run(dockerPath, [
             "run", "--rm", "--name", "codelab-lan-check", "--entrypoint", "true",
-            "-p", "\(address):\(settings.effectiveLANHTTPPort):80", "-p", "\(address):\(settings.effectiveLANHTTPSPort):443", imageID,
-        ])
+        ] + pending.flatMap { ["-p", "\($0):\(http):80", "-p", "\($0):\(https):443"] } + [imageID])
         guard let check, !check.succeeded else { return nil }
-        return Self.lanPortProblem(check.combinedOutput, address: address,
-                                   ports: "\(settings.effectiveLANHTTPPort)/\(settings.effectiveLANHTTPSPort)")
+        return Self.lanPortProblem(check.combinedOutput, address: pending.first ?? address, ports: "\(http)/\(https)")
     }
 
     static func lanPortProblem(_ output: String, address: String, ports: String) -> String {
@@ -126,9 +130,9 @@ public final class ProjectService: @unchecked Sendable {
     /// Lê o IP atual. Devolve true quando mudou e é preciso aplicar de novo (syncAll).
     @discardableResult
     public func refreshLANAddress() -> Bool {
-        let current = settings.isLANSharingEnabled ? lanAddressProvider() : nil
-        defer { lanAddress = current }
-        return current != lanAddress
+        let current = settings.isLANSharingEnabled ? lanAddressProvider() : []
+        defer { lanAddresses = current }
+        return current != lanAddresses
     }
 
     /// Lista que vai para os computadores pareados.
@@ -144,7 +148,8 @@ public final class ProjectService: @unchecked Sendable {
             projects: settings.isLANSharingEnabled ? projects : [],
             registered: registered,
             hasCertificate: { certs.hasCertificate(named: $0.name) },
-            certificateAuthority: ca
+            certificateAuthority: ca,
+            addresses: lanBinding?.addresses ?? []
         )
     }
 

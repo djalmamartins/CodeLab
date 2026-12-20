@@ -35,13 +35,25 @@ public enum LANAddress {
     }
 
     public static func best(from interfaces: [(name: String, address: String)]) -> String? {
+        ordered(from: interfaces).first
+    }
+
+    /// Todos os IPv4 privados, o principal primeiro. Um Mac com cabo e Wi-Fi tem dois, e o outro
+    /// computador pode achar qualquer um deles pelo Bonjour.
+    public static func allPrivateIPv4() -> [String] {
+        ordered(from: interfaces())
+    }
+
+    public static func ordered(from interfaces: [(name: String, address: String)]) -> [String] {
         let usable = interfaces.filter { isPrivate($0.address) && !ignored($0.name) }
         func rank(_ name: String) -> Int {
             if name == "en0" { return 0 }
             if name.hasPrefix("en") || name.hasPrefix("eth") || name.hasPrefix("wl") { return 1 }
             return 2
         }
-        return usable.sorted { (rank($0.name), $0.name) < (rank($1.name), $1.name) }.first?.address
+        var seen = Set<String>()
+        return usable.sorted { (rank($0.name), $0.name) < (rank($1.name), $1.name) }
+            .map(\.address).filter { seen.insert($0).inserted }
     }
 
     static func ignored(_ name: String) -> Bool {
@@ -87,6 +99,9 @@ public struct LANShareManifest: Codable, Equatable, Sendable {
     /// Nome deste Mac, mostrado no cliente.
     public var server: String
     public var address: String?
+    /// Todos os IPs do Mac na rede onde as portas estão publicadas (cabo e Wi-Fi). O cliente usa o
+    /// que respondeu a ele, se estiver aqui.
+    public var addresses: [String]?
     /// Portas dos endereços (as do Mac: 80/443 ou as alternativas dos Ajustes). O cliente escuta nelas.
     public var httpPort: Int
     public var httpsPort: Int
@@ -107,9 +122,10 @@ public struct LANShareManifest: Codable, Equatable, Sendable {
 
     public init(server: String, address: String?, httpPort: Int, httpsPort: Int,
                 lanHTTPPort: Int = LANShare.defaultLANHTTPPort, lanHTTPSPort: Int = LANShare.defaultLANHTTPSPort,
-                hosts: [String], projects: [SharedProject], certificateAuthority: String?) {
+                hosts: [String], projects: [SharedProject], certificateAuthority: String?, addresses: [String]? = nil) {
         self.server = server
         self.address = address
+        self.addresses = addresses
         self.httpPort = httpPort
         self.httpsPort = httpsPort
         self.lanHTTPPort = lanHTTPPort
@@ -123,7 +139,7 @@ public struct LANShareManifest: Codable, Equatable, Sendable {
     /// então entram os nomes conhecidos: principal, www, domínios extras, subdomínios e os já registrados.
     public static func make(server: String, address: String?, settings: CodeLabSettings, projects: [Project],
                             registered: RegisteredHosts, hasCertificate: (Project) -> Bool,
-                            certificateAuthority: String?) -> LANShareManifest {
+                            certificateAuthority: String?, addresses: [String] = []) -> LANShareManifest {
         let shared = projects.filter(\.isSharedOnLAN).sorted { $0.name < $1.name }
         var hosts: [String] = []
         for project in shared {
@@ -140,7 +156,8 @@ public struct LANShareManifest: Codable, Equatable, Sendable {
         }
         return LANShareManifest(server: server, address: address, httpPort: settings.httpPort, httpsPort: settings.httpsPort,
                                 lanHTTPPort: settings.effectiveLANHTTPPort, lanHTTPSPort: settings.effectiveLANHTTPSPort,
-                                hosts: hosts, projects: list, certificateAuthority: certificateAuthority)
+                                hosts: hosts, projects: list, certificateAuthority: certificateAuthority,
+                                addresses: addresses.isEmpty ? nil : addresses)
     }
 }
 
