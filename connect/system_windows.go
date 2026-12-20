@@ -208,6 +208,13 @@ func launch() error {
 	running := strings.EqualFold(filepath.Clean(exe), filepath.Clean(installedExe()))
 	if !serviceInstalled() || !fileExists(installedExe()) || (!running && !sameFile(exe, installedExe())) {
 		first := !serviceInstalled()
+		if first && !confirm("Instalar o CodeLab Connect neste computador?\n\n"+
+			"Ele abre os projetos que o CodeLab do Mac liberou na rede local (endereços .lab), só dentro da sua rede "+
+			"e só enquanto o ícone estiver na bandeja.\n\n"+
+			"Vai para Arquivos de Programas, com atalhos na Área de Trabalho e no menu Iniciar. "+
+			"O Windows pede a permissão de administrador uma vez.") {
+			return nil
+		}
 		if err := elevate("--install --user " + syscall.EscapeArg(currentUser())); err != nil {
 			return err
 		}
@@ -321,7 +328,40 @@ func runInstall(who string) error {
 		"program="+installedExe(), "protocol=UDP", "localport=5353", "profile=private,domain").Run()
 
 	registerUninstall()
+	createShortcuts()
 	return nil
+}
+
+// MARK: - Atalhos (Área de Trabalho e menu Iniciar, para todos os usuários)
+
+func shortcutPaths() []string {
+	return []string{
+		filepath.Join(os.Getenv("PUBLIC"), "Desktop", appName+".lnk"),
+		filepath.Join(os.Getenv("ProgramData"), `Microsoft\Windows\Start Menu\Programs`, appName+".lnk"),
+	}
+}
+
+// createShortcuts usa o WScript.Shell do próprio Windows (via PowerShell) para criar os .lnk.
+func createShortcuts() {
+	quote := func(v string) string { return "'" + strings.ReplaceAll(v, "'", "''") + "'" }
+	var script strings.Builder
+	script.WriteString("$s = New-Object -ComObject WScript.Shell; ")
+	for _, link := range shortcutPaths() {
+		script.WriteString(fmt.Sprintf("$l = $s.CreateShortcut(%s); $l.TargetPath = %s; $l.WorkingDirectory = %s; "+
+			"$l.IconLocation = %s; $l.Description = %s; $l.Save(); ",
+			quote(link), quote(installedExe()), quote(installDir()), quote(installedExe()+",0"),
+			quote("Abrir os projetos .lab do CodeLab do Mac")))
+	}
+	_ = hidden("powershell", "-NoProfile", "-NonInteractive", "-Command", script.String()).Run()
+	_ = os.WriteFile(shortcutsMarker(), []byte(Version), 0o644)
+}
+
+func shortcutsMarker() string { return filepath.Join(dataDir(), "shortcuts-created") }
+
+func removeShortcuts() {
+	for _, link := range shortcutPaths() {
+		_ = os.Remove(link)
+	}
 }
 
 // prepareDataDir: pasta só do sistema e dos administradores (guarda os acessos aos Macs);
@@ -507,6 +547,7 @@ func runUninstall() error {
 	stopOtherInstances()
 	_ = hidden("netsh", "advfirewall", "firewall", "delete", "rule", "name="+firewallRule).Run()
 	_ = registry.DeleteKey(registry.LOCAL_MACHINE, uninstallKy)
+	removeShortcuts()
 	_ = os.RemoveAll(dataDir())
 	removeUserParts()
 	// O .exe em uso não pode ser apagado agora: apaga a pasta alguns segundos depois.
@@ -776,6 +817,10 @@ func installUpdate(ctx context.Context, u *core.Update) error {
 func afterUpdate() {
 	_ = os.Remove(installedExe() + ".old")
 	registerUninstall()
+	// Instalações de antes dos atalhos ganham os atalhos uma vez (se o usuário apagar depois, não voltam).
+	if !fileExists(shortcutsMarker()) {
+		createShortcuts()
+	}
 	m, err := mgr.Connect()
 	if err != nil {
 		return

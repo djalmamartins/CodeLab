@@ -115,9 +115,11 @@ Um Windows (ou outro computador) na **mesma rede** do Mac pode abrir os projetos
 
 **No Windows**
 
-1. Abra `CodeLabConnect-<versão>-windows-amd64.exe` (gerado por `./scripts/build-connect.sh` em `dist/connect/`).
-   Na primeira vez o Windows pede permissão de administrador: o app instala o serviço que atualiza o arquivo
-   `hosts` e o certificado do HTTPS. Depois disso ele abre sem pedir nada.
+1. Baixe o instalador: [CodeLabConnect-Setup.exe](https://github.com/djalmamartins/CodeLab/releases/latest/download/CodeLabConnect-Setup.exe)
+   (Windows ARM: `CodeLabConnect-Setup-arm64.exe`, na mesma release). Abra e confirme **Instalar**. O Windows pede
+   permissão de administrador uma vez: o app vai para Arquivos de Programas, ganha atalhos na Área de Trabalho e no
+   menu Iniciar, e instala o serviço que atualiza o arquivo `hosts` e o certificado do HTTPS. O arquivo baixado pode
+   ser apagado depois. Para gerar localmente: `./scripts/build-connect.sh` (em `dist/connect/`).
 2. O painel abre numa janela própria (WebView2, que já vem no Windows 10 e 11) e mostra o Mac encontrado na rede. Digite o código e clique em **Parear**.
 3. Pronto: o ícone do CodeLab fica colorido na bandeja (perto do relógio) e o menu dele lista os projetos.
 
