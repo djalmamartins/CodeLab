@@ -39,6 +39,15 @@ final class AppModel {
     var showingNewProject = false
     var adoptRequest: FolderRequest?
 
+    // Rede local (CodeLab Connect)
+    let lanPairing: LANPairing
+    private var lanServer: LANShareServer?
+    var lanDevices: [PairedDevice] = []
+    var lanCode: PairingCode?
+    /// Erro do servidor de pareamento (ex.: porta em uso). nil = tudo certo.
+    var lanServerProblem: String?
+    var lanAddress: String? { service.lanAddress }
+
     init() {
         var initialError: String?
         var loaded = try? ProjectService()
@@ -53,6 +62,8 @@ final class AppModel {
         settings = service.settings
         projects = service.projects
         errorMessage = initialError
+        lanPairing = LANPairing(file: service.paths.supportDirectory.appendingPathComponent("lan-devices.json"))
+        lanDevices = lanPairing.devices
     }
 
     /// Ambiente Docker que vai dentro do app (Contents/Resources/environment) ou, no `swift run`, a pasta do repositório.
@@ -93,11 +104,89 @@ final class AppModel {
         if !isEnvironmentRunning { environmentUpdatePending = false }
         // Primeira abertura (ou Mac novo): mostra o que falta instalar.
         if !prerequisites.isComplete { showingPrepareMac = true }
+        updateLANServer()
         // Mantém o status (janela e barra de menus) atualizado mesmo quando o ambiente muda por fora.
         while !Task.isCancelled {
             try? await Task.sleep(for: .seconds(20))
             if activity == nil { await refresh(full: false) }
+            // Mudou de rede (outro Wi-Fi, IP novo do roteador): publica o Apache no IP novo.
+            if activity == nil, settings.isLANSharingEnabled, service.refreshLANAddress() {
+                await perform("Rede mudou: atualizando o compartilhamento…") { try await service.syncAll() }
+            }
         }
+    }
+
+    // MARK: - Rede local
+
+    /// Nome que aparece nos outros computadores.
+    static var lanServerName: String {
+        "CodeLab em \(Host.current().localizedName ?? "Mac")"
+    }
+
+    func setLANSharing(_ enabled: Bool) async {
+        await perform(enabled ? "Compartilhando na rede…" : "Parando o compartilhamento…") {
+            try await service.setLANSharing(enabled)
+        }
+        settings = service.settings
+        updateLANServer()
+    }
+
+    func setShared(_ shared: Bool, for project: Project) async {
+        var updated = project
+        updated.sharedOnLAN = shared ? true : nil
+        await update(updated)
+    }
+
+    func newPairingCode() {
+        lanCode = lanPairing.newCode()
+    }
+
+    func cancelPairingCode() {
+        lanPairing.cancelCode()
+        lanCode = nil
+    }
+
+    func removeDevice(_ device: PairedDevice) {
+        lanPairing.remove(device.id)
+        lanDevices = lanPairing.devices
+    }
+
+    /// Chamado pela tela enquanto ela está aberta: o código some quando alguém pareia ou ele vence.
+    func refreshLAN() {
+        lanDevices = lanPairing.devices
+        lanCode = lanPairing.currentCode()
+    }
+
+    /// Liga o servidor de pareamento (Bonjour + porta 47801) quando o compartilhamento está ligado.
+    func updateLANServer() {
+        guard settings.isLANSharingEnabled else {
+            lanServer?.stop()
+            lanServer = nil
+            lanServerProblem = nil
+            cancelPairingCode()
+            return
+        }
+        guard lanServer == nil else { return }
+        let handler = LANShareHandler(serverName: Self.lanServerName, pairing: lanPairing) { [weak self] in
+            guard let self else {
+                return LANShareManifest(server: "", address: nil, httpPort: 80, httpsPort: 443, hosts: [], projects: [], certificateAuthority: nil)
+            }
+            return await self.lanManifest()
+        }
+        let server = LANShareServer(port: settings.effectiveLANSharePort, handler: handler)
+        server.onStateChange = { [weak self] problem in
+            Task { @MainActor in self?.lanServerProblem = problem }
+        }
+        do {
+            try server.start()
+            lanServer = server
+        } catch {
+            lanServerProblem = "Não deu para abrir a porta \(settings.effectiveLANSharePort): \(error.localizedDescription)"
+        }
+    }
+
+    private func lanManifest() async -> LANShareManifest {
+        await service.lanManifest(serverName: Self.lanServerName, registered: registeredHosts)
     }
 
     /// `full: false` é a atualização periódica: só o estado do Docker, sem consultar Keychain e mkcert.
@@ -354,6 +443,10 @@ final class AppModel {
     }
 
     func saveSettings(_ newValue: CodeLabSettings) {
+        // O compartilhamento é ligado na hora pela própria chave; o rascunho dos Ajustes não mexe nele.
+        var newValue = newValue
+        newValue.lanSharing = settings.lanSharing
+        newValue.lanSharePort = settings.lanSharePort
         do {
             try service.updateSettings(newValue)
             settings = newValue

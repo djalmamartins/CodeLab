@@ -56,6 +56,11 @@ public struct Project: Codable, Identifiable, Hashable, Sendable {
     public var subdomains: [Subdomain]?
     /// Servidores de verdade onde o projeto roda (produção, homologação…), para abrir um terminal SSH.
     public var servers: [RemoteServer]?
+    /// Liberado na rede local: outros computadores (com o CodeLab Connect) abrem este projeto.
+    /// Só vale com "Compartilhar na rede" ligado nos Ajustes.
+    public var sharedOnLAN: Bool?
+
+    public var isSharedOnLAN: Bool { sharedOnLAN == true }
 
     public var isDockerApp: Bool { upstream != nil }
 

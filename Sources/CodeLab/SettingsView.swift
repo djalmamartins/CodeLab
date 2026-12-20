@@ -66,6 +66,8 @@ struct SettingsView: View {
                     .foregroundStyle(.secondary)
             }
 
+            NetworkShareSection()
+
             Section("Portas (só em 127.0.0.1)") {
                 portField("HTTP", value: $draft.httpPort)
                 portField("HTTPS", value: $draft.httpsPort)

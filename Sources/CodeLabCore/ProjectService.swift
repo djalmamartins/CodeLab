@@ -43,6 +43,7 @@ public final class ProjectService: @unchecked Sendable {
         settings = try settingsFile.load() ?? CodeLabSettings()
         projects = try projectsFile.load() ?? []
         projects.sort { $0.name < $1.name }
+        refreshLANAddress()
     }
 
     public var docker: DockerEnvironment { DockerEnvironment(runner: runner, directory: paths.environmentDirectory) }
@@ -66,8 +67,64 @@ public final class ProjectService: @unchecked Sendable {
 
     public func writeProjectsCompose() throws {
         try FileManager.default.createDirectory(at: paths.sitesDirectory.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try ProjectContainers.composeFile(for: projects)
+        try ProjectContainers.composeFile(for: projects, lan: lanBinding)
             .write(to: docker.projectsComposeFile, atomically: true, encoding: .utf8)
+    }
+
+    // MARK: - Rede local
+
+    /// IP deste Mac na rede local. Fica guardado para o app perceber quando ele muda (outro Wi-Fi, DHCP).
+    public private(set) var lanAddress: String?
+    /// Para testes e para quem quer fixar o IP.
+    public var lanAddressProvider: @Sendable () -> String? = { LANAddress.primaryIPv4() }
+
+    /// Com o compartilhamento ligado, a entrada da rede no Apache; sem ele (ou sem rede), nada.
+    var lanBinding: ProjectContainers.LANBinding? {
+        guard settings.isLANSharingEnabled, let address = lanAddress else { return nil }
+        return .init(address: address, httpPort: settings.httpPort, httpsPort: settings.httpsPort)
+    }
+
+    /// O vhost do projeto escuta na rede só com o compartilhamento ligado e o projeto liberado.
+    public func isShared(_ project: Project) -> Bool {
+        settings.isLANSharingEnabled && project.isSharedOnLAN
+    }
+
+    /// Lê o IP atual. Devolve true quando mudou e é preciso aplicar de novo (syncAll).
+    @discardableResult
+    public func refreshLANAddress() -> Bool {
+        let current = settings.isLANSharingEnabled ? lanAddressProvider() : nil
+        defer { lanAddress = current }
+        return current != lanAddress
+    }
+
+    /// Lista que vai para os computadores pareados.
+    public func lanManifest(serverName: String, registered: RegisteredHosts) async -> LANShareManifest {
+        var ca: String?
+        if certificates.isAvailable, let root = try? await certificates.caRoot() {
+            // Só o certificado público. A chave (rootCA-key.pem) nunca sai do Mac.
+            ca = try? String(contentsOf: root.appendingPathComponent("rootCA.pem"), encoding: .utf8)
+        }
+        let certs = certificates
+        return LANShareManifest.make(
+            server: serverName, address: lanAddress, settings: settings,
+            projects: settings.isLANSharingEnabled ? projects : [],
+            registered: registered,
+            hasCertificate: { certs.hasCertificate(named: $0.name) },
+            certificateAuthority: ca
+        )
+    }
+
+    /// Liga ou desliga o compartilhamento e aplica (Apache e portas do Docker).
+    public func setLANSharing(_ enabled: Bool) async throws -> ApplyReport {
+        var updated = settings
+        updated.lanSharing = enabled ? true : nil
+        try updateSettings(updated)
+        refreshLANAddress()
+        var report = try await syncAll()
+        if enabled && lanAddress == nil {
+            report.warnings.append("Este Mac não está conectado a uma rede local (Wi-Fi ou cabo). O compartilhamento começa quando ele estiver.")
+        }
+        return report
     }
 
     /// O container do projeto tem o nome do projeto, então não pode colidir com outro container do Docker.
@@ -275,7 +332,7 @@ public final class ProjectService: @unchecked Sendable {
             try? FileManager.default.removeItem(at: stale)
         }
         try FileManager.default.createDirectory(at: paths.sitesDirectory, withIntermediateDirectories: true)
-        try VirtualHostBuilder.configuration(for: project, hasCertificate: hasCertificate, httpsPort: settings.httpsPort)
+        try VirtualHostBuilder.configuration(for: project, hasCertificate: hasCertificate, httpsPort: settings.httpsPort, lan: isShared(project))
             .write(to: file, atomically: true, encoding: .utf8)
         return warnings
     }
@@ -451,6 +508,8 @@ public final class ProjectService: @unchecked Sendable {
         }
         if certs.hasCertificate(named: "_services") {
             try VirtualHostBuilder.servicesConfiguration().write(to: file, atomically: true, encoding: .utf8)
+            try VirtualHostBuilder.lanDefaultConfiguration()
+                .write(to: paths.sitesDirectory.appendingPathComponent("000-lan.conf"), atomically: true, encoding: .utf8)
         }
     }
 

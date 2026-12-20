@@ -14,6 +14,13 @@ public struct CodeLabSettings: Codable, Equatable, Sendable {
     public var dnsPort: Int
     /// Quanto o Claude Code e o Codex podem fazer sem perguntar. Ausente em ajustes antigos.
     public var aiPermission: AIPermissionLevel?
+    /// Compartilhar os projetos liberados com outros computadores da rede local. Ausente = desligado.
+    public var lanSharing: Bool?
+    /// Porta em que o CodeLab responde ao CodeLab Connect (pareamento e lista de domínios).
+    public var lanSharePort: Int?
+
+    public var isLANSharingEnabled: Bool { lanSharing == true }
+    public var effectiveLANSharePort: Int { lanSharePort ?? LANShare.defaultPort }
 
     public var aiPermissionLevel: AIPermissionLevel { aiPermission ?? .ask }
 

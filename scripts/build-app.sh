@@ -58,6 +58,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>NSDocumentsFolderUsageDescription</key><string>O CodeLab lê as pastas dos seus projetos para mostrar os arquivos e criar os sites.</string>
   <key>NSDesktopFolderUsageDescription</key><string>O CodeLab lê as pastas dos seus projetos para mostrar os arquivos e criar os sites.</string>
   <key>NSDownloadsFolderUsageDescription</key><string>O CodeLab lê as pastas dos seus projetos para mostrar os arquivos e criar os sites.</string>
+  <key>NSLocalNetworkUsageDescription</key><string>O CodeLab mostra os projetos que você liberar para outros computadores da sua rede (CodeLab Connect).</string>
+  <key>NSBonjourServices</key><array><string>_codelab._tcp</string></array>
   <key>NSAppleEventsUsageDescription</key><string>O CodeLab abre o Terminal e o editor nas pastas dos projetos.</string>
   ${ICON_LINE}
 </dict>

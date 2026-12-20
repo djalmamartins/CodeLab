@@ -3,21 +3,45 @@ import Foundation
 /// Cada projeto roda num container de PHP próprio, com o nome do projeto (o nome da pasta).
 /// Este arquivo gera generated/projects.compose.yaml a partir da lista de projetos.
 public enum ProjectContainers {
-    public static func composeFile(for allProjects: [Project]) -> String {
+    /// Entrada da rede local: o Docker publica IP do Mac:80/443 → 8080/8443 do Apache.
+    public struct LANBinding: Equatable, Sendable {
+        public var address: String
+        public var httpPort: Int
+        public var httpsPort: Int
+
+        public init(address: String, httpPort: Int, httpsPort: Int) {
+            self.address = address
+            self.httpPort = httpPort
+            self.httpsPort = httpsPort
+        }
+    }
+
+    public static func composeFile(for allProjects: [Project], lan: LANBinding? = nil) -> String {
         let projects = allProjects.filter { !$0.isDockerApp }
         let networks = Array(Set(allProjects.compactMap(\.dockerNetwork))).sorted()
-        guard !projects.isEmpty || !networks.isEmpty else {
+        guard !projects.isEmpty || !networks.isEmpty || lan != nil else {
             return "# Gerado pelo CodeLab. Nenhum projeto ainda.\nservices: {}\n"
         }
         var lines = [
             "# Gerado pelo CodeLab: um container de PHP por projeto. Alterações manuais serão sobrescritas.",
             "services:",
         ]
+        if !networks.isEmpty || lan != nil {
+            lines.append("  httpd:")
+        }
+        if let lan {
+            // Soma às portas do compose.yaml (que ficam em 127.0.0.1). Só no IP da rede local, nunca em 0.0.0.0.
+            lines += [
+                "    ports:",
+                "      - \(yamlQuoted("\(lan.address):\(lan.httpPort):\(LANShare.containerHTTPPort)"))",
+                "      - \(yamlQuoted("\(lan.address):\(lan.httpsPort):\(LANShare.containerHTTPSPort)"))",
+            ]
+        }
         if !networks.isEmpty {
             // O Apache entra nas redes dos projetos que têm ambiente Docker próprio.
             // gw_priority mantém a rede do CodeLab como principal: as portas publicadas e o IP com que
             // o Mac chega aos sites (REMOTE_ADDR) não mudam a cada reinício.
-            lines += ["  httpd:", "    networks:", "      default:", "        gw_priority: 100"] + networks.map { "      \($0): {}" }
+            lines += ["    networks:", "      default:", "        gw_priority: 100"] + networks.map { "      \($0): {}" }
             lines += ["  mailpit:", "    networks:", "      default:", "        gw_priority: 100"] + networks.map { "      \($0):\n        aliases: [codelab-mailpit]" }
         }
         for project in projects.sorted(by: { $0.name < $1.name }) {
