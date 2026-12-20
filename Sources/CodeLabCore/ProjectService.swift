@@ -66,6 +66,17 @@ public final class ProjectService: @unchecked Sendable {
         return try await syncAll()
     }
 
+    /// Depois de uma atualização do CodeLab: para e recria todo o ambiente com a configuração nova, para
+    /// nenhum container ficar com portas ou opções da versão anterior. Os projetos com ambiente Docker
+    /// próprio (adotados) não são tocados.
+    public func restartAfterUpdate() async throws -> ApplyReport {
+        refreshLANAddress()
+        lanBlockedReason = await checkLANPorts()
+        try writeProjectsCompose()
+        try await docker.recreateAll()
+        return try await syncAll()
+    }
+
     public func writeProjectsCompose() throws {
         try FileManager.default.createDirectory(at: paths.sitesDirectory.deletingLastPathComponent(), withIntermediateDirectories: true)
         try ProjectContainers.composeFile(for: projects, lan: lanBinding)
@@ -83,7 +94,7 @@ public final class ProjectService: @unchecked Sendable {
     public var lanAddressProvider: @Sendable () -> [String] = { LANAddress.allPrivateIPv4() }
 
     /// Com o compartilhamento ligado, a entrada da rede no Apache; sem ele (ou sem rede), nada.
-    var lanBinding: ProjectContainers.LANBinding? {
+    public var lanBinding: ProjectContainers.LANBinding? {
         guard settings.isLANSharingEnabled, lanBlockedReason == nil, !lanAddresses.isEmpty else { return nil }
         return .init(addresses: lanAddresses, httpPort: settings.effectiveLANHTTPPort, httpsPort: settings.effectiveLANHTTPSPort)
     }
@@ -92,30 +103,27 @@ public final class ProjectService: @unchecked Sendable {
     /// "Allow privileged port forwarding"). Enquanto houver motivo, o Apache segue só em 127.0.0.1.
     public private(set) var lanBlockedReason: String?
 
-    /// Testa, com um container descartável, se o Docker consegue publicar as portas no IP da rede.
-    /// Assim um "ports are not available" nunca acontece no meio do `up` (que deixaria o Apache fora do ar).
+    /// Testa, com um container descartável, se o Docker consegue publicar as portas internas da rede local
+    /// (127.0.0.1:47980/47943). Assim um "ports are not available" nunca acontece no meio do `up`
+    /// (que deixaria o Apache fora do ar).
     func checkLANPorts() async -> String? {
         guard settings.isLANSharingEnabled, let address = lanAddress, let dockerPath = docker.dockerPath else { return nil }
-        // Já publicado em todos os IPs (compartilhamento ligado e funcionando): nada a testar, as portas
-        // estão em uso pelo próprio Apache.
-        let binding = ProjectContainers.LANBinding(addresses: lanAddresses, httpPort: settings.effectiveLANHTTPPort,
-                                                   httpsPort: settings.effectiveLANHTTPSPort)
-        var pending = binding.endpoints
-        if let ports = try? await runner.run(dockerPath, ["port", "codelab-httpd-1"]), ports.succeeded {
-            pending.removeAll { ports.stdout.contains("\($0.address):\($0.httpPort)") }
+        // Já publicado (compartilhamento ligado e funcionando): as portas estão em uso pelo próprio Apache.
+        let http = LANShare.internalHTTPPort, https = LANShare.internalHTTPSPort
+        if let ports = try? await runner.run(dockerPath, ["port", "codelab-httpd-1"]), ports.succeeded,
+           ports.stdout.contains("127.0.0.1:\(http)") {
+            return nil
         }
-        guard !pending.isEmpty else { return nil }
         guard let image = try? await runner.run(dockerPath, ["inspect", "codelab-httpd-1", "--format", "{{.Image}}"]),
               image.succeeded else { return nil }
         let imageID = image.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !imageID.isEmpty else { return nil }
         let check = try? await runner.run(dockerPath, [
             "run", "--rm", "--name", "codelab-lan-check", "--entrypoint", "true",
-        ] + pending.flatMap { ["-p", "\($0.address):\($0.httpPort):80", "-p", "\($0.address):\($0.httpsPort):443"] } + [imageID])
+            "-p", "127.0.0.1:\(http):80", "-p", "127.0.0.1:\(https):443", imageID,
+        ])
         guard let check, !check.succeeded else { return nil }
-        let first = pending.first
-        return Self.lanPortProblem(check.combinedOutput, address: first?.address ?? address,
-                                   ports: "\(first?.httpPort ?? settings.effectiveLANHTTPPort)/\(first?.httpsPort ?? settings.effectiveLANHTTPSPort)")
+        return Self.lanPortProblem(check.combinedOutput, address: address, ports: "\(http)/\(https)")
     }
 
     static func lanPortProblem(_ output: String, address: String, ports: String) -> String {

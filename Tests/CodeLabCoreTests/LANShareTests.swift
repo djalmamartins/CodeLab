@@ -62,19 +62,22 @@ final class LANShareTests: XCTestCase {
 
         let lan = ProjectContainers.LANBinding(address: "192.168.0.15", httpPort: 80, httpsPort: 443)
         let on = ProjectContainers.composeFile(for: [project], lan: lan)
-        XCTAssertTrue(on.contains("  httpd:\n    ports:\n      - \"192.168.0.15:80:8080\"\n      - \"192.168.0.15:443:8443\""))
+        // Docker só em 127.0.0.1: quem escuta no IP da rede é o próprio CodeLab (LANForwarder).
+        XCTAssertTrue(on.contains("  httpd:\n    ports:\n      - \"127.0.0.1:47980:8080\"\n      - \"127.0.0.1:47943:8443\""))
+        XCTAssertFalse(on.contains("192.168.0.15"))
         XCTAssertFalse(on.contains("0.0.0.0"))
 
         // Cabo e Wi-Fi: publica nos dois IPs.
         let two = ProjectContainers.composeFile(for: [project], lan: .init(addresses: ["10.0.0.10", "10.0.0.34"], httpPort: 47880, httpsPort: 47843))
-        XCTAssertTrue(two.contains("\"10.0.0.10:47880:8080\"") && two.contains("\"10.0.0.10:47843:8443\""))
-        // A mesma porta em dois IPs colide no Docker Desktop: o segundo IP usa a seguinte.
-        XCTAssertTrue(two.contains("\"10.0.0.34:47881:8080\"") && two.contains("\"10.0.0.34:47844:8443\""))
+        XCTAssertFalse(two.contains("10.0.0."), "nenhum IP da rede no Docker")
+        let twoIPs = ProjectContainers.LANBinding(addresses: ["10.0.0.10", "10.0.0.34"], httpPort: 47880, httpsPort: 47843)
+        XCTAssertEqual(twoIPs.endpoints.map(\.httpPort), [47880, 47880])
+        XCTAssertEqual(twoIPs.endpoints.map(\.address), ["10.0.0.10", "10.0.0.34"])
         XCTAssertEqual(LANAddress.ordered(from: [("en1", "10.0.0.34"), ("en0", "10.0.0.10"), ("bridge100", "192.168.64.1"), ("utun3", "10.8.0.2")]),
                        ["10.0.0.10", "10.0.0.34"])
 
         // Sem projetos, só a entrada da rede.
-        XCTAssertTrue(ProjectContainers.composeFile(for: [], lan: lan).contains("192.168.0.15:80:8080"))
+        XCTAssertTrue(ProjectContainers.composeFile(for: [], lan: lan).contains("127.0.0.1:47980:8080"))
 
         // Com rede Docker própria, um único bloco httpd com portas e redes.
         var docker = Project(name: "moves", path: "/x", documentRoot: "", upstream: "http://moves-app-1:80", dockerNetwork: "moves_default")
@@ -273,16 +276,15 @@ final class LANSharingSafetyTests: XCTestCase {
             _ = try await service.setLANSharing(true)
             XCTFail("deveria recusar")
         } catch {
-            XCTAssertTrue(error.localizedDescription.contains("As portas 47880/47843 deste Mac já estão em uso"), error.localizedDescription)
+            XCTAssertTrue(error.localizedDescription.contains("As portas 47980/47943 deste Mac já estão em uso"), error.localizedDescription)
             XCTAssertTrue(error.localizedDescription.contains("Nada mudou"))
         }
         XCTAssertFalse(service.settings.isLANSharingEnabled)
         XCTAssertNil(service.lanBinding)
         XCTAssertFalse(runner.recorded.contains { $0.first == "compose" }, "não pode mexer no ambiente")
         let run = try XCTUnwrap(runner.recorded.first { $0.first == "run" })
-        XCTAssertTrue(run.contains("192.168.0.15:47843:443"))
-        XCTAssertTrue(run.contains("192.168.0.15:47880:80"))
-        XCTAssertTrue(run.contains("192.168.0.16:47881:80"), "cabo e Wi-Fi: testa os dois IPs, cada um com sua porta")
+        XCTAssertTrue(run.contains("127.0.0.1:47943:443"))
+        XCTAssertTrue(run.contains("127.0.0.1:47980:80"))
         XCTAssertTrue(run.contains("--rm"))
     }
 

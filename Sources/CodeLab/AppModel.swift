@@ -42,6 +42,9 @@ final class AppModel {
     // Rede local (CodeLab Connect)
     let lanPairing: LANPairing
     private var lanServer: LANShareServer?
+    /// Escuta nos IPs da rede (47880/47843) e repassa para o Apache em 127.0.0.1.
+    private let lanForwarder = LANForwarder()
+    var lanForwardProblem: String?
     var lanDevices: [PairedDevice] = []
     var lanCode: PairingCode?
     /// Erro do servidor de pareamento (ex.: porta em uso). nil = tudo certo.
@@ -107,7 +110,11 @@ final class AppModel {
         if !isEnvironmentRunning { environmentUpdatePending = false }
         // Primeira abertura (ou Mac novo): mostra o que falta instalar.
         if !prerequisites.isComplete { showingPrepareMac = true }
+        await restartEnvironmentIfUpdated()
         updateLANServer()
+        lanForwarder.onProblem = { [weak self] problem in
+            Task { @MainActor in self?.lanForwardProblem = problem }
+        }
         // Mantém o status (janela e barra de menus) atualizado mesmo quando o ambiente muda por fora.
         while !Task.isCancelled {
             try? await Task.sleep(for: .seconds(20))
@@ -116,6 +123,7 @@ final class AppModel {
             if activity == nil, settings.isLANSharingEnabled, service.refreshLANAddress() {
                 await perform("Rede mudou: atualizando o compartilhamento…") { try await service.syncAll() }
             }
+            updateLANForwarder()
         }
     }
 
@@ -161,8 +169,19 @@ final class AppModel {
         lanBlocked = service.lanBlockedReason
     }
 
+    /// Abre ou fecha a escuta nos IPs da rede conforme o compartilhamento, os IPs e o Apache.
+    func updateLANForwarder() {
+        if settings.isLANSharingEnabled, let binding = service.lanBinding {
+            lanForwarder.update(LANForwarder.routes(for: binding))
+        } else {
+            lanForwarder.stop()
+            lanForwardProblem = nil
+        }
+    }
+
     /// Liga o servidor de pareamento (Bonjour + porta 47801) quando o compartilhamento está ligado.
     func updateLANServer() {
+        updateLANForwarder()
         guard settings.isLANSharingEnabled else {
             lanServer?.stop()
             lanServer = nil
@@ -293,6 +312,23 @@ final class AppModel {
         if errorMessage == nil { environmentUpdatePending = false }
     }
 
+    /// Primeira abertura de uma versão nova: recria todo o ambiente (Apache, PHP, banco, serviços) com a
+    /// configuração dela. Assim nada fica rodando com portas ou opções da versão anterior.
+    func restartEnvironmentIfUpdated() async {
+        let key = "lastRunVersion"
+        let current = CodeLabVersion.current
+        guard UserDefaults.standard.string(forKey: key) != current else { return }
+        if isEnvironmentRunning {
+            await perform("CodeLab \(current) instalado: reiniciando o ambiente com a configuração nova…") {
+                try service.installEnvironment(from: Self.environmentTemplate)
+                return try await service.restartAfterUpdate()
+            }
+            guard errorMessage == nil else { return } // tenta de novo na próxima abertura
+            environmentUpdatePending = false
+        }
+        UserDefaults.standard.set(current, forKey: key)
+    }
+
     func stopEnvironment() async {
         await perform("Parando o ambiente…") {
             try await service.docker.stop()
@@ -301,9 +337,10 @@ final class AppModel {
     }
 
     func restartEnvironment() async {
+        // Recria (não só reinicia): assim cada container pega a configuração atual, inclusive portas.
         await perform("Reiniciando o ambiente…") {
-            try await service.docker.restart()
-            return nil
+            try service.installEnvironment(from: Self.environmentTemplate)
+            return try await service.restartAfterUpdate()
         }
     }
 

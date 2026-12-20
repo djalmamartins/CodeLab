@@ -4,29 +4,35 @@ import Foundation
 /// Este arquivo gera generated/projects.compose.yaml a partir da lista de projetos.
 public enum ProjectContainers {
     /// Entrada da rede local: o Docker publica IP do Mac:47880/47843 → 8080/8443 do Apache.
+    /// Entrada da rede local. O Apache (8080/8443) fica em 127.0.0.1:47980/47943, e o CodeLab escuta em
+    /// cada IP do Mac (47880/47843) e repassa para lá (LANForwarder). O Docker Desktop não consegue
+    /// publicar portas num IP da rede: troca por 127.0.0.1 com porta aleatória, que às vezes colide.
     public struct LANBinding: Equatable, Sendable {
         /// Todos os IPs privados do Mac (cabo e Wi-Fi podem estar ligados ao mesmo tempo).
         public var addresses: [String]
+        /// Portas nos IPs da rede (as que o Windows usa).
         public var httpPort: Int
         public var httpsPort: Int
+        /// Portas do Apache em 127.0.0.1.
+        public var internalHTTPPort: Int
+        public var internalHTTPSPort: Int
 
-        public init(addresses: [String], httpPort: Int, httpsPort: Int) {
+        public init(addresses: [String], httpPort: Int, httpsPort: Int,
+                    internalHTTPPort: Int = LANShare.internalHTTPPort, internalHTTPSPort: Int = LANShare.internalHTTPSPort) {
             self.addresses = addresses
             self.httpPort = httpPort
             self.httpsPort = httpsPort
+            self.internalHTTPPort = internalHTTPPort
+            self.internalHTTPSPort = internalHTTPSPort
         }
 
         public init(address: String, httpPort: Int, httpsPort: Int) {
             self.init(addresses: [address], httpPort: httpPort, httpsPort: httpsPort)
         }
 
-        /// Uma porta diferente por IP: o Docker Desktop não publica a mesma porta em dois IPs do Mac
-        /// (as duas passam pela mesma porta interna e colidem). O principal fica com 47880/47843,
-        /// o segundo com 47881/47844, e assim por diante. O cliente recebe a lista e usa a do IP dele.
+        /// O que o cliente recebe: cada IP com as portas da rede (as mesmas em todos, quem escuta é o app).
         public var endpoints: [LANShareManifest.Endpoint] {
-            addresses.enumerated().map { index, address in
-                .init(address: address, httpPort: httpPort + index, httpsPort: httpsPort + index)
-            }
+            addresses.map { .init(address: $0, httpPort: httpPort, httpsPort: httpsPort) }
         }
     }
 
@@ -44,14 +50,12 @@ public enum ProjectContainers {
             lines.append("  httpd:")
         }
         if let lan {
-            // Soma às portas do compose.yaml (que ficam em 127.0.0.1). Só no IP da rede local, nunca em 0.0.0.0.
+            // Soma às portas do compose.yaml. Também só em 127.0.0.1: quem atende a rede é o CodeLab.
             lines.append("    ports:")
-            for endpoint in lan.endpoints {
-                lines += [
-                    "      - \(yamlQuoted("\(endpoint.address):\(endpoint.httpPort):\(LANShare.containerHTTPPort)"))",
-                    "      - \(yamlQuoted("\(endpoint.address):\(endpoint.httpsPort):\(LANShare.containerHTTPSPort)"))",
-                ]
-            }
+            lines += [
+                "      - \(yamlQuoted("127.0.0.1:\(lan.internalHTTPPort):\(LANShare.containerHTTPPort)"))",
+                "      - \(yamlQuoted("127.0.0.1:\(lan.internalHTTPSPort):\(LANShare.containerHTTPSPort)"))",
+            ]
         }
         if !networks.isEmpty {
             // O Apache entra nas redes dos projetos que têm ambiente Docker próprio.
