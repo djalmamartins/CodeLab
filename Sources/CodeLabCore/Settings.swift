@@ -14,6 +14,21 @@ public struct CodeLabSettings: Codable, Equatable, Sendable {
     public var dnsPort: Int
     /// Quanto o Claude Code e o Codex podem fazer sem perguntar. Ausente em ajustes antigos.
     public var aiPermission: AIPermissionLevel?
+    /// Compartilhar os projetos liberados com outros computadores da rede local. Ausente = desligado.
+    public var lanSharing: Bool?
+    /// Porta em que o CodeLab responde ao CodeLab Connect (pareamento e lista de domínios).
+    public var lanSharePort: Int?
+
+    /// Portas do Mac por onde a rede chega ao Apache. Altas de propósito: o Docker Desktop já ocupa
+    /// *:80 e *:443 para o 127.0.0.1 do CodeLab, então 80/443 no IP da rede nunca dá. O CodeLab Connect
+    /// do outro computador recebe estas portas e faz a ponte a partir das 80/443 dele.
+    public var lanHTTPPort: Int?
+    public var lanHTTPSPort: Int?
+
+    public var isLANSharingEnabled: Bool { lanSharing == true }
+    public var effectiveLANHTTPPort: Int { lanHTTPPort ?? LANShare.defaultLANHTTPPort }
+    public var effectiveLANHTTPSPort: Int { lanHTTPSPort ?? LANShare.defaultLANHTTPSPort }
+    public var effectiveLANSharePort: Int { lanSharePort ?? LANShare.defaultPort }
 
     public var aiPermissionLevel: AIPermissionLevel { aiPermission ?? .ask }
 

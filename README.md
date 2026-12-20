@@ -17,7 +17,7 @@ A versão 1 (app sobre o XAMPP) está preservada na branch [`v1`](../../tree/v1)
 | Mailpit | Todo e-mail enviado pelo PHP fica preso aqui | `https://mail.lab:8743` |
 | DNS local | Responde `*.lab` com 127.0.0.1 e recusa todo o resto | `127.0.0.1:1053` |
 
-Tudo escuta só em `127.0.0.1`: nada fica acessível pela rede. As portas padrão (HTTP 8780, HTTPS 8743,
+Tudo escuta só em `127.0.0.1`: nada fica acessível pela rede, a não ser os projetos que você liberar (veja [Abrir os projetos de outro computador](#abrir-os-projetos-de-outro-computador)). As portas padrão (HTTP 8780, HTTPS 8743,
 MariaDB 3317, DNS 1053) foram escolhidas para não brigar com outros ambientes Docker; dá para mudar em **Ajustes**.
 
 Cada projeto ganha o próprio container de PHP com o nome do projeto (o mesmo da pasta), então no
@@ -101,6 +101,50 @@ Respostas em streaming (SSE) saem do PHP sem buffer.
 
 A tela **Ambiente** mostra todos os ambientes Docker do Mac (inclusive os que não são do CodeLab),
 com botões para ligar e parar. Parar usa `docker compose stop`: nada é apagado.
+
+## Abrir os projetos de outro computador
+
+Um Windows (ou outro computador) na **mesma rede** do Mac pode abrir os projetos liberados, como
+`https://status.cartilha.lab/novidade`, com o **CodeLab Connect**.
+
+**No Mac**
+
+1. **CodeLab › Ajustes › Rede local** › ligue **Compartilhar projetos na rede**.
+2. Na tela de cada projeto que quiser mostrar, ligue **Liberar na rede** (ex.: cartilha, cbc, code; deixe o Connect desligado).
+3. Clique em **Parear um computador…**: aparece um código de 6 dígitos (vale 10 minutos, para um computador).
+
+**No Windows**
+
+1. Abra `CodeLabConnect-<versão>-windows-amd64.exe` (gerado por `./scripts/build-connect.sh` em `dist/connect/`).
+   Na primeira vez o Windows pede permissão de administrador: o app instala o serviço que atualiza o arquivo
+   `hosts` e o certificado do HTTPS. Depois disso ele abre sem pedir nada.
+2. O painel abre numa janela própria (WebView2, que já vem no Windows 10 e 11) e mostra o Mac encontrado na rede. Digite o código e clique em **Parear**.
+3. Pronto: o ícone do CodeLab fica colorido na bandeja (perto do relógio) e o menu dele lista os projetos.
+
+Como funciona e o que fica protegido:
+
+- O Apache ganha uma entrada só para a rede, publicada **só no IP do Mac** nas portas 47880 (HTTP) e 47843 (HTTPS),
+  nunca em `0.0.0.0`. Só os projetos liberados escutam nela; phpMyAdmin, Mailpit, MariaDB e os projetos não
+  liberados respondem 403 pela rede. (As 80/443 do Mac não servem: o Docker Desktop já as ocupa para o `127.0.0.1`.)
+  Antes de publicar, o CodeLab testa as portas com um container descartável; se o Docker recusar, avisa e não mexe no Apache.
+- No Windows, o CodeLab Connect faz a ponte: os nomes `.lab` apontam para `127.77.0.1` (um endereço local por Mac
+  pareado) e o app repassa as portas 80/443 desse endereço para 47880/47843 do Mac, sem abrir o HTTPS. Para o
+  navegador, o endereço continua `https://status.cartilha.lab`, sem porta. Se outro programa ocupar a 80 ou a 443
+  do Windows (IIS, XAMPP), o painel avisa.
+- O app do Mac anuncia `_codelab._tcp` por Bonjour e responde na porta 47801 só a quem pareou com o código
+  (5 tentativas erradas invalidam o código). Ajustes › Rede local mostra os computadores pareados e tem **Remover**.
+- O Windows recebe a lista de nomes e o certificado raiz público do mkcert (a chave nunca sai do Mac) e põe os nomes
+  num bloco marcado do `hosts`. Os nomes só valem **enquanto o ícone está na bandeja** e o Mac responde:
+  ao clicar em **Sair**, ou fora da rede do Mac, eles saem do `hosts` sozinhos.
+- Curingas como `*.connect.lab` não cabem no `hosts`: vão os nomes conhecidos (principal, `www`, domínios extras,
+  subdomínios e os já registrados no Mac).
+- Atualiza sozinho: o serviço confere as versões publicadas no GitHub ao ligar e a cada hora (e em "Procurar de novo"), baixa o `.exe`
+  da release (o workflow `connect-release.yml` anexa os `.exe` quando uma versão é publicada), confere o SHA-256
+  publicado pelo GitHub e se reinicia com a versão nova. Sem SHA-256, não atualiza.
+- Desinstalar: menu da bandeja › **Desinstalar…** ou Configurações do Windows › Aplicativos. Tira o serviço,
+  os nomes do `hosts` e os certificados.
+- Na primeira visita, digite o endereço com `https://` (o Chrome e o Edge tratam `cartilha.lab` sem `https://` como busca).
+  Se o Mac não aparecer, o painel aceita o IP dele (Ajustes › Rede local › Endereço deste Mac).
 
 ## Onde ficam as coisas
 

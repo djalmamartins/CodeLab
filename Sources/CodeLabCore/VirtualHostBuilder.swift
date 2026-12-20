@@ -13,14 +13,21 @@ public enum VirtualHostBuilder {
         }
     }
 
-    public static func configuration(for project: Project, hasCertificate: Bool, httpsPort: Int = 443) throws -> String {
+    /// Endereços dos vhosts. Projeto liberado na rede também escuta em 8080/8443, que é por onde chegam
+    /// os outros computadores (IP do Mac:80/443 → 8080/8443 no container).
+    static func addresses(lan: Bool) -> (http: String, https: String) {
+        lan ? ("*:80 *:\(LANShare.containerHTTPPort)", "*:443 *:\(LANShare.containerHTTPSPort)") : ("*:80", "*:443")
+    }
+
+    public static func configuration(for project: Project, hasCertificate: Bool, httpsPort: Int = 443, lan: Bool = false) throws -> String {
+        let address = addresses(lan: lan)
         if let upstream = project.upstream {
             try validate(upstream: upstream)
         } else {
             try validate(path: project.documentRootPath)
         }
         let subdomains = try (project.subdomains ?? []).map {
-            try subdomainHosts(for: project, $0, hasCertificate: hasCertificate, httpsPort: httpsPort)
+            try subdomainHosts(for: project, $0, hasCertificate: hasCertificate, httpsPort: httpsPort, lan: lan)
         }.joined()
         func wwwRedirect(_ scheme: String) -> String {
             guard project.preferWWW == true else { return "" }
@@ -50,7 +57,7 @@ public enum VirtualHostBuilder {
         guard hasCertificate else {
             return """
             # Gerado pelo CodeLab para \(project.name). Alterações manuais serão sobrescritas.
-            \(worker)\(subdomains)<VirtualHost *:80>
+            \(worker)\(subdomains)<VirtualHost \(address.http)>
             \(names)
             \(wwwRedirect("http"))\(site)
             </VirtualHost>
@@ -60,14 +67,14 @@ public enum VirtualHostBuilder {
 
         return """
         # Gerado pelo CodeLab para \(project.name). Alterações manuais serão sobrescritas.
-        \(worker)\(subdomains)<VirtualHost *:80>
+        \(worker)\(subdomains)<VirtualHost \(address.http)>
         \(names)
             RewriteEngine On
             RewriteCond %{HTTP_HOST} ^([^:]+)
             RewriteRule ^ https://%1\(httpsPort == 443 ? "" : ":\(httpsPort)")%{REQUEST_URI} [R=302,L]
         </VirtualHost>
 
-        <VirtualHost *:443>
+        <VirtualHost \(address.https)>
         \(names)
             SSLEngine on
             SSLCertificateFile "\(containerCertsDirectory)/\(project.name).pem"
@@ -87,7 +94,8 @@ public enum VirtualHostBuilder {
     /// Os subdomínios vêm antes do site principal: o Apache usa o primeiro vhost que casa com o nome,
     /// e o principal tem o curinga *.<nome>.lab. Com HTTPS, o vhost da porta 80 do principal já
     /// redireciona qualquer subdomínio para https, então aqui só entra o da 443.
-    private static func subdomainHosts(for project: Project, _ subdomain: Subdomain, hasCertificate: Bool, httpsPort: Int) throws -> String {
+    private static func subdomainHosts(for project: Project, _ subdomain: Subdomain, hasCertificate: Bool, httpsPort: Int, lan: Bool) throws -> String {
+        let address = addresses(lan: lan)
         try Subdomain.validate(name: subdomain.name)
         let host = project.host(for: subdomain)
         let log = "\(project.name)-\(subdomain.name)"
@@ -114,7 +122,7 @@ public enum VirtualHostBuilder {
         let content = try body(secure: hasCertificate)
         guard hasCertificate else {
             return """
-            <VirtualHost *:80>
+            <VirtualHost \(address.http)>
                 ServerName \(host)
             \(content)
             </VirtualHost>
@@ -122,7 +130,7 @@ public enum VirtualHostBuilder {
             """
         }
         return """
-        <VirtualHost *:443>
+        <VirtualHost \(address.https)>
             ServerName \(host)
             SSLEngine on
             SSLCertificateFile "\(containerCertsDirectory)/\(project.name).pem"
@@ -154,7 +162,7 @@ public enum VirtualHostBuilder {
             "    ProxyPass / \(upstream)/",
             "    ProxyPassReverse / \(upstream)/",
             "    ErrorLog \"\(containerLogsDirectory)/\(log)-error.log\"",
-            "    CustomLog \"\(containerLogsDirectory)/\(log)-access.log\" combined",
+            "    CustomLog \"\(containerLogsDirectory)/\(log)-access.log\" codelab",
         ]
         return lines.joined(separator: "\n")
     }
@@ -176,7 +184,25 @@ public enum VirtualHostBuilder {
                 SetHandler "proxy:fcgi://\(container):9000"
             </FilesMatch>
             ErrorLog "\(containerLogsDirectory)/\(log)-error.log"
-            CustomLog "\(containerLogsDirectory)/\(log)-access.log" combined
+            CustomLog "\(containerLogsDirectory)/\(log)-access.log" codelab
+        """
+    }
+
+    /// Primeiro vhost da porta 8443 (a da rede): quem chega com um nome que não foi liberado
+    /// cai aqui e recebe 403. Fica em 000-lan.conf para carregar antes de todos os projetos.
+    public static func lanDefaultConfiguration() -> String {
+        """
+        # Gerado pelo CodeLab. Rede local: nomes não liberados recebem 403.
+        <VirtualHost *:\(LANShare.containerHTTPSPort)>
+            ServerName codelab-lan.invalid
+            SSLEngine on
+            SSLCertificateFile "\(containerCertsDirectory)/_services.pem"
+            SSLCertificateKeyFile "\(containerCertsDirectory)/_services-key.pem"
+            <Location />
+                Require all denied
+            </Location>
+        </VirtualHost>
+
         """
     }
 

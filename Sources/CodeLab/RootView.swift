@@ -1,3 +1,4 @@
+import AppKit
 import CodeLabCore
 import SwiftUI
 
@@ -149,24 +150,10 @@ private struct StatusBanner: View {
                 }
             }
             if let error = model.errorMessage {
-                banner(tint: .red) {
-                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.red)
-                    Text(error).textSelection(.enabled)
-                    Spacer(minLength: 0)
-                    Button("Fechar", systemImage: "xmark") { model.errorMessage = nil }
-                        .labelStyle(.iconOnly)
-                        .buttonStyle(.borderless)
-                }
+                MessageCard(message: error, kind: .error) { model.errorMessage = nil }
             }
             ForEach(model.warnings, id: \.self) { warning in
-                banner(tint: .orange) {
-                    Image(systemName: "info.circle.fill").foregroundStyle(.orange)
-                    Text(warning).textSelection(.enabled)
-                    Spacer(minLength: 0)
-                    Button("Fechar", systemImage: "xmark") { model.warnings.removeAll { $0 == warning } }
-                        .labelStyle(.iconOnly)
-                        .buttonStyle(.borderless)
-                }
+                MessageCard(message: warning, kind: .warning) { model.warnings.removeAll { $0 == warning } }
             }
         }
         .padding(.horizontal, 20)
@@ -191,5 +178,75 @@ private struct StatusBanner: View {
             .frame(maxWidth: 640, alignment: .leading)
             .glassEffect(tint.map { Glass.regular.tint($0.opacity(0.15)) } ?? .regular, in: .capsule)
             .transition(.move(edge: .bottom).combined(with: .opacity))
+    }
+}
+
+/// Aviso de erro ou atenção: título curto em destaque, explicação em poucas linhas e,
+/// quando vem saída técnica (Docker, Apache…), um "Detalhes" recolhido com botão de copiar.
+struct MessageCard: View {
+    enum Kind { case error, warning }
+
+    let message: String
+    let kind: Kind
+    let close: () -> Void
+    @State private var showingDetails = false
+
+    private var parts: MessageParts { MessageParts(message) }
+    private var tint: Color { kind == .error ? .red : .orange }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Image(systemName: kind == .error ? "exclamationmark.triangle.fill" : "info.circle.fill")
+                    .foregroundStyle(tint)
+                    .font(.body)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(parts.title).font(.callout.weight(.semibold))
+                    if let summary = parts.summary {
+                        Text(summary)
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(4)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                Spacer(minLength: 8)
+                Button("Fechar", systemImage: "xmark", action: close)
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+                    .help("Fechar")
+            }
+            if let details = parts.details {
+                HStack(spacing: 12) {
+                    Button(showingDetails ? "Esconder detalhes" : "Detalhes", systemImage: showingDetails ? "chevron.up" : "chevron.down") {
+                        withAnimation(.smooth) { showingDetails.toggle() }
+                    }
+                    Button("Copiar", systemImage: "doc.on.doc") {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(message, forType: .string)
+                    }
+                }
+                .buttonStyle(.borderless)
+                .font(.caption)
+                .padding(.leading, 28)
+                if showingDetails {
+                    ScrollView {
+                        Text(details)
+                            .font(.system(.caption, design: .monospaced))
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .frame(maxHeight: 160)
+                    .padding(8)
+                    .background(.black.opacity(0.06), in: .rect(cornerRadius: 8))
+                    .padding(.leading, 28)
+                }
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .frame(maxWidth: 640, alignment: .leading)
+        .glassEffect(.regular.tint(tint.opacity(0.12)), in: .rect(cornerRadius: 16))
+        .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 }

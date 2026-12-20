@@ -236,6 +236,26 @@ struct ProjectDetailView: View {
                 }
             }
             GridRow {
+                Text("Rede local").foregroundStyle(.secondary)
+                HStack(spacing: 8) {
+                    Toggle("Liberar na rede", isOn: Binding(
+                        get: { project.isSharedOnLAN },
+                        set: { newValue in Task { await model.setShared(newValue, for: project) } }
+                    ))
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                    .disabled(model.activity != nil)
+                    if project.isSharedOnLAN && !model.settings.isLANSharingEnabled {
+                        Text("Ligue \"Compartilhar projetos na rede\" nos Ajustes para valer.")
+                            .foregroundStyle(.orange)
+                    } else if project.isSharedOnLAN {
+                        Text("Outros computadores pareados abrem \(project.domain)").foregroundStyle(.secondary)
+                    } else {
+                        Text("Só neste Mac").foregroundStyle(.secondary)
+                    }
+                }
+            }
+            GridRow {
                 Text("Subdomínios").foregroundStyle(.secondary)
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     if let subdomains = project.subdomains, !subdomains.isEmpty {

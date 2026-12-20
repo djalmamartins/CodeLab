@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CodeLab Connect</title>
+<link rel="icon" href="icon.png">
+<style>
+  :root { color-scheme: light dark; --bg:#f5f6fa; --card:#fff; --text:#16172b; --muted:#6b6f85; --line:#e3e5ee;
+          --accent:#3f7bff; --accent2:#7a5cff; --ok:#1f9d63; --warn:#c77700; --bad:#d13d3d; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#0f1024; --card:#181a33; --text:#eceefa; --muted:#9a9db8; --line:#2a2d4d; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font: 15px/1.5 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif; background:var(--bg); color:var(--text); }
+  main { max-width: 720px; margin: 0 auto; padding: 32px 24px 48px; }
+  header { display:flex; align-items:center; gap:14px; margin-bottom: 24px; }
+  header img { width:52px; height:52px; border-radius:12px; }
+  h1 { font-size: 24px; margin:0; font-weight:600; }
+  h2 { font-size: 15px; text-transform: uppercase; letter-spacing:.04em; color:var(--muted); margin: 28px 0 10px; font-weight:600; }
+  .sub { color:var(--muted); margin:0; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px 18px; margin-bottom:12px; }
+  .row { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+  .grow { flex:1; min-width: 200px; }
+  .pill { display:inline-flex; align-items:center; gap:6px; font-size:13px; font-weight:600; padding:3px 10px; border-radius:99px; }
+  .pill::before { content:""; width:8px; height:8px; border-radius:50%; background:currentColor; }
+  .on { color:var(--ok); background: color-mix(in srgb, var(--ok) 12%, transparent); }
+  .off { color:var(--muted); background: color-mix(in srgb, var(--muted) 14%, transparent); }
+  .bad { color:var(--bad); background: color-mix(in srgb, var(--bad) 12%, transparent); }
+  .muted { color:var(--muted); }
+  .projects { list-style:none; padding:0; margin:12px 0 0; display:grid; gap:6px; }
+  .projects a { color:var(--accent); text-decoration:none; font-weight:500; }
+  .projects a:hover { text-decoration:underline; }
+  .subdomains { list-style:none; padding:0 0 0 16px; margin:4px 0 0; display:grid; gap:4px; border-left:2px solid rgba(127,127,127,.25); }
+  .subdomains a { font-weight:400; }
+  button { font:inherit; font-weight:600; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--text); padding:7px 14px; cursor:pointer; }
+  button.primary { background: linear-gradient(135deg, var(--accent), var(--accent2)); color:#fff; border:none; }
+  button:disabled { opacity:.5; cursor:default; }
+  input { font:inherit; padding:7px 10px; border-radius:8px; border:1px solid var(--line); background:var(--bg); color:var(--text); }
+  input.code { width: 12ch; font-family: Consolas, ui-monospace, monospace; font-size:18px; letter-spacing:.12em; text-align:center; }
+  .error { color:var(--bad); margin:8px 0 0; }
+  .note { font-size:13px; color:var(--muted); }
+  details summary { cursor:pointer; color:var(--muted); }
+  code { font-family: Consolas, ui-monospace, monospace; font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <img src="icon.png" alt="">
+    <div>
+      <h1>CodeLab Connect</h1>
+      <p class="sub" id="summary">Procurando o CodeLab na rede…</p>
+    </div>
+  </header>
+
+  <div id="problem" class="card error" hidden></div>
+
+  <section id="paired-section" hidden>
+    <h2>Macs pareados</h2>
+    <div id="paired"></div>
+  </section>
+
+  <section>
+    <h2>CodeLab na rede</h2>
+    <div id="available"></div>
+    <div class="card">
+      <p style="margin-top:0">No Mac, abra <b>CodeLab › Ajustes › Rede local</b>, ligue <b>Compartilhar projetos na rede</b> e clique em <b>Parear um computador</b>. Digite aqui o código que aparecer.</p>
+      <details id="manual">
+        <summary>O Mac não aparece? Digite o IP dele</summary>
+        <form class="row" style="margin-top:10px" data-manual>
+          <input name="address" placeholder="192.168.0.15" required pattern="[0-9.]+" style="width:16ch">
+          <input name="code" class="code" placeholder="000 000" required inputmode="numeric" autocomplete="off">
+          <button class="primary">Parear</button>
+        </form>
+        <p class="note">O IP aparece no Mac, em Ajustes › Rede local › Endereço deste Mac.</p>
+      </details>
+      <p class="error" data-error hidden></p>
+    </div>
+  </section>
+
+  <p class="note" id="footer"></p>
+</main>
+<script>
+const base = location.pathname.replace(/\/?$/, "/");
+const api = (path, body) => fetch(base + "api/" + path, body === undefined ? {} : {
+  method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)
+}).then(async r => { const j = await r.json(); if (!r.ok) throw new Error(j.error || "Erro"); return j; });
+
+const link = url => el("a", { href: url, onclick: ev => { ev.preventDefault(); api("open", { url }); } }, url.replace(/^https?:\/\//, ""));
+const el = (tag, attrs = {}, ...kids) => {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") n.className = v; else if (k.startsWith("on")) n.addEventListener(k.slice(2), v); else n.setAttribute(k, v);
+  }
+  for (const kid of kids.flat()) if (kid != null) n.append(kid);
+  return n;
+};
+
+function codeInput() {
+  return el("input", { class: "code", placeholder: "000 000", inputmode: "numeric", autocomplete: "off", required: "" });
+}
+
+async function pair(address, port, code, errorBox, button) {
+  errorBox.hidden = true;
+  button.disabled = true; button.textContent = "Pareando…";
+  try {
+    await api("pair", { address, port, code });
+    await refresh();
+  } catch (e) {
+    errorBox.textContent = e.message; errorBox.hidden = false;
+  } finally {
+    button.disabled = false; button.textContent = "Parear";
+  }
+}
+
+document.querySelector("[data-manual]").addEventListener("submit", ev => {
+  ev.preventDefault();
+  const f = ev.target, box = document.querySelector("[data-error]");
+  pair(f.address.value.trim(), 47801, f.code.value, box, f.querySelector("button"));
+});
+
+let editing = false;
+document.addEventListener("focusin", e => { editing = e.target.tagName === "INPUT"; });
+document.addEventListener("focusout", () => { editing = false; });
+
+function render(state) {
+  const st = state.status;
+  const online = st.servers.filter(s => s.online);
+  document.getElementById("summary").textContent =
+    !st.paired ? "Nenhum Mac pareado ainda." :
+    online.length ? `Conectado · ${st.activeHosts} endereços .lab ativos neste computador` :
+    "Fora da rede do CodeLab. Os endereços .lab ficam desligados até o Mac aparecer de novo.";
+  const problem = document.getElementById("problem");
+  problem.hidden = !st.problem; problem.textContent = st.problem || "";
+
+  const paired = document.getElementById("paired");
+  document.getElementById("paired-section").hidden = !st.servers.length;
+  paired.replaceChildren(...st.servers.map(s => el("div", { class: "card" },
+    el("div", { class: "row" },
+      el("div", { class: "grow" },
+        el("b", {}, s.name), " ",
+        el("span", { class: "pill " + (s.unpaired ? "bad" : s.online ? "on" : "off") },
+          s.unpaired ? "removido no Mac" : s.online ? "conectado" : "fora da rede"),
+        el("div", { class: "muted" }, s.address ? `IP ${s.address}` : "")),
+      el("button", { onclick: async () => {
+        if (!confirm(`Esquecer ${s.name}? Os endereços .lab dele saem deste computador.`)) return;
+        await api("forget", { name: s.name }); refresh();
+      } }, "Esquecer")),
+    s.problem && !s.online ? el("p", { class: "note" }, s.problem) : null,
+    s.projects && s.projects.length ? el("ul", { class: "projects" }, s.projects.map(p =>
+      el("li", {}, link(p.url), " ", el("span", { class: "muted" }, "· " + p.name),
+        p.subdomains && p.subdomains.length ? el("ul", { class: "subdomains" }, p.subdomains.map(u => el("li", {}, link(u)))) : null))) :
+      (s.online ? el("p", { class: "note" }, "Nenhum projeto liberado. No Mac, abra o projeto e ligue “Liberar na rede”.") : null)
+  )));
+
+  if (!editing) {
+    const available = document.getElementById("available");
+    available.replaceChildren(...(st.available || []).map(f => {
+      const input = codeInput(), button = el("button", { class: "primary" }, "Parear"), box = el("p", { class: "error", hidden: "" });
+      const form = el("form", { class: "row", onsubmit: ev => { ev.preventDefault(); pair(f.addresses[0], f.port, input.value, box, button); } },
+        el("div", { class: "grow" }, el("b", {}, f.name), el("div", { class: "muted" }, (f.addresses || []).join(", "))),
+        input, button);
+      return el("div", { class: "card" }, form, box);
+    }));
+    if (!(st.available || []).length) {
+      available.replaceChildren(el("p", { class: "note" }, st.paired ? "Nenhum outro CodeLab novo na rede." : "Procurando… Se demorar, confira se este computador está na mesma rede (Wi-Fi ou cabo) que o Mac."));
+    }
+  }
+  document.getElementById("footer").textContent = `Este computador: ${state.device} · versão ${state.version} · atualiza a cada 30 s`;
+}
+
+async function refresh() {
+  try { render(await api("state")); } catch (e) { /* o app pode estar fechando */ }
+}
+refresh();
+setInterval(refresh, 3000);
+api("rescan", {}).catch(() => {});
+</script>
+</body>
+</html>

@@ -1,0 +1,39 @@
+name: CodeLab Connect na release
+
+# Quando uma versão do CodeLab é publicada (scripts/release.sh no Mac), gera o CodeLab Connect para
+# Windows com o mesmo número e anexa à release. Os computadores com o Connect instalado se atualizam
+# sozinhos a partir daqui, conferindo o SHA-256 que o GitHub publica para cada arquivo.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag da release (ex.: v2.5.0)"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: connect/go.mod
+      - name: Testes
+        working-directory: connect
+        run: go test ./...
+      - name: Gerar os .exe
+        env:
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: ./scripts/build-connect.sh "${TAG#v}"
+      - name: Anexar à release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: gh release upload "$TAG" dist/connect/*.exe --clobber
