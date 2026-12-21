@@ -49,20 +49,32 @@ public enum LANAddress {
     }
 
     public static func ordered(from interfaces: [(name: String, address: String)]) -> [String] {
-        let usable = interfaces.filter { isPrivate($0.address) && !ignored($0.name) }
-        func rank(_ name: String) -> Int {
-            if name == "en0" { return 0 }
-            if name.hasPrefix("en") || name.hasPrefix("eth") || name.hasPrefix("wl") { return 1 }
+        // O Tailscale aparece numa interface utun (que é ignorada para outras VPNs) com IP 100.64.0.0/10.
+        let usable = interfaces.filter {
+            isTailscale($0.address) || (isPrivate($0.address) && !ignored($0.name))
+        }
+        func rank(_ item: (name: String, address: String)) -> Int {
+            if isTailscale(item.address) { return 3 } // por último: a rede local vem primeiro
+            if item.name == "en0" { return 0 }
+            if item.name.hasPrefix("en") || item.name.hasPrefix("eth") || item.name.hasPrefix("wl") { return 1 }
             return 2
         }
         var seen = Set<String>()
-        return usable.sorted { (rank($0.name), $0.name) < (rank($1.name), $1.name) }
+        return usable.sorted { (rank($0), $0.name) < (rank($1), $1.name) }
             .map(\.address).filter { seen.insert($0).inserted }
     }
 
     static func ignored(_ name: String) -> Bool {
         ["lo", "bridge", "docker", "br-", "veth", "vmenet", "utun", "awdl", "llw", "anpi", "gif", "stf", "ap"]
             .contains { name.hasPrefix($0) }
+    }
+
+    /// Endereço do Tailscale (100.64.0.0/10): rede privada entre os aparelhos da conta, para abrir os
+    /// projetos de fora de casa. Nada fica aberto na internet.
+    public static func isTailscale(_ address: String) -> Bool {
+        let parts = address.split(separator: ".").compactMap { Int($0) }
+        guard parts.count == 4, parts.allSatisfy({ (0...255).contains($0) }) else { return false }
+        return parts[0] == 100 && (64...127).contains(parts[1])
     }
 
     /// 10/8, 172.16/12 e 192.168/16. Só esses: o compartilhamento não é para a internet.

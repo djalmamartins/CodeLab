@@ -30,6 +30,14 @@ final class LANShareTests: XCTestCase {
         XCTAssertEqual(LANAddress.best(from: list), "192.168.0.15")
         XCTAssertEqual(LANAddress.best(from: [(name: "eth0", address: "10.0.0.5"), (name: "docker0", address: "172.17.0.1")]), "10.0.0.5")
         XCTAssertNil(LANAddress.best(from: [(name: "utun0", address: "10.8.0.2")]))
+        // Tailscale (utun com 100.64/10) entra, mas depois da rede local.
+        XCTAssertTrue(LANAddress.isTailscale("100.101.5.7"))
+        XCTAssertFalse(LANAddress.isTailscale("100.128.0.1"))
+        XCTAssertFalse(LANAddress.isTailscale("100.63.0.1"))
+        XCTAssertEqual(LANAddress.ordered(from: [(name: "utun4", address: "100.101.5.7"), (name: "en0", address: "10.0.0.10"),
+                                                 (name: "utun5", address: "10.8.0.2")]),
+                       ["10.0.0.10", "100.101.5.7"])
+        XCTAssertEqual(LANAddress.best(from: [(name: "utun4", address: "100.101.5.7")]), "100.101.5.7")
     }
 
     // MARK: Apache e Docker

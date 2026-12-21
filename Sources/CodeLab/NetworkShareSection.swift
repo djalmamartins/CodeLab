@@ -15,7 +15,13 @@ struct NetworkShareSection: View {
 
             if model.settings.isLANSharingEnabled {
                 LabeledContent(model.lanAddresses.count > 1 ? "Endereços deste Mac" : "Endereço deste Mac",
-                               value: model.lanAddresses.isEmpty ? "Sem rede local agora" : model.lanAddresses.joined(separator: ", "))
+                               value: model.lanAddresses.isEmpty ? "Sem rede local agora"
+                                : model.lanAddresses.map { LANAddress.isTailscale($0) ? "\($0) (Tailscale, para parear de fora)" : $0 }.joined(separator: ", "))
+                if !model.lanAddresses.contains(where: LANAddress.isTailscale) {
+                    Text("Para abrir os projetos de fora de casa, instale o Tailscale neste Mac e no outro computador, com a mesma conta. O endereço 100.x dele aparece aqui.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
                 LabeledContent("Projetos liberados") {
                     let shared = model.projects.filter(\.isSharedOnLAN).map(\.name)
                     Text(shared.isEmpty ? "Nenhum. Libere na tela de cada projeto." : shared.joined(separator: ", "))

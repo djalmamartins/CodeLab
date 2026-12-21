@@ -268,6 +268,13 @@ func (e *Engine) candidates(ctx context.Context, srv *Server) []string {
 		}
 	}
 	add(srv.Address)
+	// Os outros endereços que o Mac mandou na última lista: fora de casa, o do Tailscale (100.x);
+	// de volta em casa, o da rede local.
+	if srv.Manifest != nil {
+		for _, ep := range srv.Manifest.Endpoints {
+			add(ep.Address)
+		}
+	}
 	if srv.HostName != "" {
 		lctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 		defer cancel()
@@ -363,7 +370,7 @@ func (e *Engine) Pair(ctx context.Context, address string, port int, code string
 		port = 47801
 	}
 	if !ValidIPv4(address) {
-		return fmt.Errorf("%q não é um IP da rede local (ex.: 192.168.0.15)", address)
+		return fmt.Errorf("%q não é um IP da rede local nem do Tailscale (ex.: 192.168.0.15 ou 100.101.5.7)", address)
 	}
 	code = strings.ReplaceAll(strings.TrimSpace(code), " ", "")
 	name, err := Hello(address, port)
