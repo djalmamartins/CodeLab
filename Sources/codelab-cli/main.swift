@@ -29,6 +29,8 @@ Uso: codelab-cli <comando>
   envs                               Lista todos os ambientes Docker do Mac
   sync                               Regenera a configuração de todos os projetos
   dns                                Configura /etc/resolver/lab (pede senha de administrador)
+  pair-code                          Gera um código de pareamento para o CodeLab Connect (vale 10 min;
+                                     funciona com a tela bloqueada, desde que o app esteja aberto)
   version                            Mostra a versão e se há uma mais nova publicada no GitHub
 
 Variável CODELAB_HOME troca a pasta de dados (padrão: ~/Library/Application Support/CodeLab).
@@ -269,6 +271,23 @@ do {
         } else {
             print("Está atualizado.")
         }
+
+    case "pair-code":
+        guard service.settings.isLANSharingEnabled else {
+            throw CodeLabError.commandFailed("O compartilhamento na rede está desligado. Ligue em CodeLab › Ajustes › Rede local.")
+        }
+        let pairing = LANPairing(file: paths.supportDirectory.appendingPathComponent("lan-devices.json"))
+        let code = pairing.newCode()
+        let formatter = DateFormatter()
+        formatter.dateFormat = "HH:mm"
+        let digits = Array(code.code)
+        print("Código: \(String(digits[0..<3])) \(String(digits[3...]))")
+        print("Vale até \(formatter.string(from: code.expiresAt)), para um computador só.")
+        let addresses = LANAddress.allPrivateIPv4()
+        if !addresses.isEmpty {
+            print("Endereços deste Mac: \(addresses.map { LANAddress.isTailscale($0) ? "\($0) (Tailscale)" : $0 }.joined(separator: ", "))")
+        }
+        print("O CodeLab precisa estar aberto neste Mac para o pareamento funcionar.")
 
     case "dns":
         try await service.system.configureResolver(port: service.settings.dnsPort)
