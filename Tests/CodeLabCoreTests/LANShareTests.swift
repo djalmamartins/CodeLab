@@ -197,6 +197,26 @@ final class LANShareTests: XCTestCase {
         XCTAssertNil(reloaded.device(forToken: device.token, address: nil))
     }
 
+    /// O codelab-cli gera o código num processo e o app confere em outro (tela bloqueada).
+    func testCodeFromAnotherProcess() {
+        let file = tempFile()
+        let app = LANPairing(file: file)
+        let cli = LANPairing(file: file)
+        let now = Date()
+        let code = cli.newCode(now: now)
+        XCTAssertEqual(app.currentCode(now: now)?.code, code.code)
+        let wrong = code.code == "000000" ? "111111" : "000000"
+        XCTAssertEqual(app.pair(code: wrong, deviceName: "PC", address: nil, now: now), .wrongCode)
+        XCTAssertEqual(cli.currentCode(now: now)?.failedAttempts, 1)
+        guard case .paired = app.pair(code: code.code, deviceName: "PC", address: nil, now: now) else {
+            return XCTFail("deveria parear com o código do cli")
+        }
+        XCTAssertNil(cli.currentCode(now: now))
+        cli.newCode(now: now)
+        app.cancelCode()
+        XCTAssertNil(cli.currentCode(now: now))
+    }
+
     func testCodeExpiresAndLocksAfterWrongAttempts() {
         let pairing = LANPairing(file: tempFile())
         let now = Date()

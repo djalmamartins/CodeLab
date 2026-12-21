@@ -252,7 +252,7 @@ public struct PairedDevice: Codable, Identifiable, Hashable, Sendable {
 }
 
 /// Código de 6 dígitos que vale por 10 minutos, para um computador só, com no máximo 5 tentativas erradas.
-public struct PairingCode: Equatable, Sendable {
+public struct PairingCode: Codable, Equatable, Sendable {
     public let code: String
     public let expiresAt: Date
     public var failedAttempts = 0
@@ -275,15 +275,19 @@ public struct PairingCode: Equatable, Sendable {
 }
 
 /// Guarda os computadores pareados (lan-devices.json, só o dono lê) e o código da vez.
+/// O código também fica em lan-pairing-code.json (só o dono lê), para o `codelab-cli pair-code` poder gerar
+/// um com o app aberto e a tela bloqueada: o app lê o arquivo quando alguém tenta parear.
 public final class LANPairing: @unchecked Sendable {
     private let lock = NSLock()
     private let file: JSONFile<[PairedDevice]>
+    private let codeFile: JSONFile<PairingCode>
     private var devicesStorage: [PairedDevice]
     private var codeStorage: PairingCode?
     private var dirty = false
 
     public init(file: URL) {
         self.file = JSONFile(url: file)
+        codeFile = JSONFile(url: file.deletingLastPathComponent().appendingPathComponent("lan-pairing-code.json"))
         devicesStorage = (try? self.file.load()) ?? []
     }
 
@@ -293,6 +297,7 @@ public final class LANPairing: @unchecked Sendable {
     /// Código atual, se ainda vale.
     public func currentCode(now: Date = Date()) -> PairingCode? {
         lock.withLock {
+            loadCodeFromDisk()
             guard let code = codeStorage, code.isValid(at: now) else { return nil }
             return code
         }
@@ -303,11 +308,32 @@ public final class LANPairing: @unchecked Sendable {
         lock.withLock {
             let code = PairingCode.generate(now: now)
             codeStorage = code
+            saveCode()
             return code
         }
     }
 
-    public func cancelCode() { lock.withLock { codeStorage = nil } }
+    public func cancelCode() {
+        lock.withLock {
+            codeStorage = nil
+            saveCode()
+        }
+    }
+
+    /// O arquivo manda: um código gerado por outro processo (o codelab-cli) vale no lugar do que está
+    /// na memória, e as tentativas erradas ficam gravadas junto.
+    private func loadCodeFromDisk() {
+        codeStorage = try? codeFile.load()
+    }
+
+    private func saveCode() {
+        if let code = codeStorage {
+            try? codeFile.save(code)
+            try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: codeFile.url.path)
+        } else {
+            try? FileManager.default.removeItem(at: codeFile.url)
+        }
+    }
 
     public enum PairResult: Equatable, Sendable {
         case paired(PairedDevice)
@@ -318,16 +344,20 @@ public final class LANPairing: @unchecked Sendable {
     /// Confere o código. Certo: cria o token e invalida o código. Errado: conta a tentativa.
     public func pair(code: String, deviceName: String, address: String?, now: Date = Date()) -> PairResult {
         lock.withLock {
+            loadCodeFromDisk()
             guard var current = codeStorage, current.isValid(at: now) else {
                 codeStorage = nil
+                saveCode()
                 return .noCode
             }
             guard Self.constantTimeEquals(code.trimmingCharacters(in: .whitespaces), current.code) else {
                 current.failedAttempts += 1
                 codeStorage = current.isValid(at: now) ? current : nil
+                saveCode()
                 return .wrongCode
             }
             codeStorage = nil
+            saveCode()
             let name = Self.cleanName(deviceName)
             var device = PairedDevice(name: name, token: Self.newToken(), pairedAt: now)
             device.lastSeen = now
