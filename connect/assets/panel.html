@@ -108,11 +108,11 @@
       <details id="manual">
         <summary>O Mac não aparece? Digite o IP dele</summary>
         <form class="row" style="margin-top:10px" data-manual>
-          <input name="address" placeholder="192.168.0.15" required pattern="[0-9.]+" style="width:16ch">
+          <input name="address" placeholder="192.168.0.15 ou 100.x" required pattern="[0-9.]+" style="width:16ch">
           <input name="code" class="code" placeholder="000 000" required inputmode="numeric" autocomplete="off">
           <button class="primary">Parear</button>
         </form>
-        <p class="note">O IP aparece no Mac, em Ajustes › Rede local › Endereço deste Mac.</p>
+        <p class="note">O IP aparece no Mac, em Ajustes › Rede local › Endereço deste Mac. Fora de casa, com o Tailscale ligado nos dois, use o endereço 100.x do Mac.</p>
       </details>
       <p class="error" data-error hidden></p>
     </div>
@@ -273,7 +273,7 @@ function render(state) {
         el("b", {}, s.name), " ",
         el("span", { class: "pill " + (s.unpaired ? "bad" : s.online ? "on" : "off") },
           s.unpaired ? "removido no Mac" : s.online ? "conectado" : "fora da rede"),
-        el("div", { class: "muted" }, s.address ? `IP ${s.address}` : "")),
+        el("div", { class: "muted" }, s.address ? `IP ${s.address}` + (/^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(s.address) ? " · pelo Tailscale (fora de casa)" : "") : "")),
       el("button", { class: "link-btn", title: "Os endereços .lab deste Mac saem deste computador", onclick: async () => {
         if (!confirm(`Esquecer ${s.name}? Os endereços .lab dele saem deste computador.`)) return;
         await api("forget", { name: s.name }); refresh();

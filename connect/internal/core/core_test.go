@@ -63,12 +63,12 @@ func TestValidation(t *testing.T) {
 			t.Errorf("%q não deveria valer", h)
 		}
 	}
-	for _, ip := range []string{"192.168.0.15", "10.0.0.1", "172.16.5.4"} {
+	for _, ip := range []string{"192.168.0.15", "10.0.0.1", "172.16.5.4", "100.101.5.7"} {
 		if !ValidIPv4(ip) {
 			t.Errorf("%s deveria valer", ip)
 		}
 	}
-	for _, ip := range []string{"8.8.8.8", "127.0.0.1", "172.32.0.1", "192.168.0", "192.168.0.256", "a.b.c.d"} {
+	for _, ip := range []string{"8.8.8.8", "127.0.0.1", "172.32.0.1", "192.168.0", "192.168.0.256", "a.b.c.d", "100.128.0.1", "100.63.1.1"} {
 		if ValidIPv4(ip) {
 			t.Errorf("%s não deveria valer", ip)
 		}
@@ -376,5 +376,25 @@ func TestMacEndpointUsesPortsOfReachedAddress(t *testing.T) {
 	old := &Manifest{Address: "10.0.0.10", LANHTTPPort: 47880, LANHTTPSPort: 47843}
 	if got := MacEndpoint(old, "10.0.0.34"); got != (Endpoint{"10.0.0.10", 47880, 47843}) {
 		t.Fatalf("Mac antigo: got %+v", got)
+	}
+}
+
+func TestTailscaleAddress(t *testing.T) {
+	if !IsTailscale("100.101.5.7") || IsTailscale("10.0.0.10") || IsTailscale("100.128.0.1") {
+		t.Error("IsTailscale errado")
+	}
+}
+
+// Fora de casa o Mac não responde no IP da rede local: o Windows tenta os outros endereços da última lista (Tailscale).
+func TestCandidatesIncludeManifestEndpoints(t *testing.T) {
+	engine := &Engine{Store: Store{Path: filepath.Join(t.TempDir(), "s.json")}, Device: "PC"}
+	srv := &Server{Name: "Mac", Address: "10.0.0.10", Manifest: &Manifest{Endpoints: []Endpoint{
+		{Address: "10.0.0.10", HTTPPort: 47880, HTTPSPort: 47843},
+		{Address: "100.101.5.7", HTTPPort: 47880, HTTPSPort: 47843},
+		{Address: "8.8.8.8", HTTPPort: 1, HTTPSPort: 2},
+	}}}
+	got := engine.candidates(context.Background(), srv)
+	if len(got) != 2 || got[0] != "10.0.0.10" || got[1] != "100.101.5.7" {
+		t.Fatalf("candidatos: %v", got)
 	}
 }

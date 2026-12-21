@@ -121,7 +121,8 @@ func ValidHost(host string) bool {
 	return true
 }
 
-// ValidIPv4 aceita só endereços de rede local (10/8, 172.16/12, 192.168/16).
+// ValidIPv4 aceita só endereços de rede local (10/8, 172.16/12, 192.168/16) e do Tailscale (100.64/10),
+// a rede privada para abrir os projetos de fora de casa.
 func ValidIPv4(address string) bool {
 	if allowLoopbackForTests && address == "127.0.0.1" {
 		return true
@@ -154,8 +155,19 @@ func ValidIPv4(address string) bool {
 		return true
 	case n[0] == 192 && n[1] == 168:
 		return true
+	case n[0] == 100 && n[1] >= 64 && n[1] <= 127:
+		return true
 	}
 	return false
+}
+
+// IsTailscale: endereço 100.64.0.0/10, usado pelo Tailscale.
+func IsTailscale(address string) bool {
+	var a, b, c, d int
+	if n, err := fmt.Sscanf(address, "%d.%d.%d.%d", &a, &b, &c, &d); err != nil || n != 4 {
+		return false
+	}
+	return a == 100 && b >= 64 && b <= 127 && c >= 0 && c <= 255 && d >= 0 && d <= 255
 }
 
 func sanitizeComment(s string) string {
