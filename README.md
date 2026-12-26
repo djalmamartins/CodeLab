@@ -27,6 +27,7 @@ Docker Desktop você vê `agenda-escolar`, `loja`, etc. Apache, banco, DNS e Mai
 
 - macOS 26 (Tahoe) em Apple Silicon. A interface usa o Liquid Glass, que só existe a partir do macOS 26.
 - Xcode 26 (ou as Command Line Tools) para compilar.
+- Go (`brew install go`) para compilar o acesso remoto e o CodeLab Connect.
 - Homebrew, Docker Desktop (ou OrbStack), mkcert e Git. Na primeira abertura, a tela
   **Preparar este Mac** confere o que falta e instala com a sua permissão: mkcert e Git em segundo plano,
   e Homebrew e Docker Desktop pelo Terminal, porque pedem a senha de administrador.
@@ -123,6 +124,27 @@ Um Windows (ou outro computador) na **mesma rede** do Mac pode abrir os projetos
 2. O painel abre numa janela própria (WebView2, que já vem no Windows 10 e 11) e mostra o Mac encontrado na rede. Digite o código e clique em **Parear**.
 3. Pronto: o ícone do CodeLab fica colorido na bandeja (perto do relógio) e o menu dele lista os projetos.
 
+**De fora da rede (acesso remoto)**
+
+Os mesmos projetos liberados abrem de qualquer lugar (4G, outro Wi-Fi), com conexão criptografada e sem abrir
+portas no roteador. O motor do Tailscale já vem dentro do CodeLab e do CodeLab Connect: não precisa instalar nada.
+
+1. No Mac: **Ajustes › Rede local** › ligue **Acesso remoto** › **Entrar na conta…** (uma conta Tailscale; só na primeira vez).
+2. No Windows, com os dois na mesma rede: no painel, **Acesso remoto › Ligar** › **Entrar na conta…**, com a **mesma conta**.
+3. Fora de casa, o Connect acha o Mac sozinho. Na mesma rede, continua indo direto pela rede local.
+
+- O auxiliar `codelab-remote` (dentro do CodeLab.app) entra na rede privada da conta e repassa só três portas para o
+  `127.0.0.1` do Mac: 47801 (pareamento), 47880 e 47843 (Apache dos projetos liberados). Banco, phpMyAdmin, Mailpit e
+  projetos não liberados não ficam acessíveis. Outros aparelhos da mesma conta alcançam essas três portas.
+- Só funciona com o CodeLab aberto no Mac e o ícone do Connect na bandeja.
+- **Servidor próprio (Headscale)**: Ajustes › Rede local › Servidor próprio, no Mac. O Windows recebe o endereço do Mac
+  na próxima vez que os dois se falarem e passa a usar o mesmo servidor.
+- A identidade de cada computador fica em `~/Library/Application Support/CodeLab/remote` (Mac) e em
+  `C:\ProgramData\CodeLab Connect\remote` (só o sistema e os administradores leem). **Sair da conta** apaga.
+  Antes de desinstalar, saia da conta, ou remova o aparelho no painel do Tailscale.
+- Os registros de funcionamento que o Tailscale manda por padrão ficam desligados.
+- O Tailscale instalado à parte nos dois computadores também continua funcionando.
+
 Como funciona e o que fica protegido:
 
 - O Apache ganha uma entrada só para a rede, publicada **só no IP do Mac** nas portas 47880 (HTTP) e 47843 (HTTPS),
@@ -137,7 +159,7 @@ Como funciona e o que fica protegido:
   (5 tentativas erradas invalidam o código). Ajustes › Rede local mostra os computadores pareados e tem **Remover**.
 - O Windows recebe a lista de nomes e o certificado raiz público do mkcert (a chave nunca sai do Mac) e põe os nomes
   num bloco marcado do `hosts`. Os nomes só valem **enquanto o ícone está na bandeja** e o Mac responde:
-  ao clicar em **Sair**, ou fora da rede do Mac, eles saem do `hosts` sozinhos.
+  ao clicar em **Sair**, ou quando o Mac não responde (nem pelo acesso remoto), eles saem do `hosts` sozinhos.
 - Curingas como `*.connect.lab` não cabem no `hosts`: vão os nomes conhecidos (principal, `www`, domínios extras,
   subdomínios e os já registrados no Mac).
 - Atualizações: o serviço confere as versões publicadas no GitHub uma vez ao ligar (entrar no Windows) e quando

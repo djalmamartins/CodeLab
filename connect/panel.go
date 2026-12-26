@@ -97,6 +97,17 @@ func startPanel(ctx context.Context, backend Backend, device string) (string, er
 		}
 		reply(w, map[string]any{"ok": true})
 	})
+	mux.HandleFunc(prefix+"/api/remote", func(w http.ResponseWriter, r *http.Request) {
+		var body remoteRequest
+		if !post(w, r, &body) {
+			return
+		}
+		if err := backend.SetRemote(body.On, body.Logout); err != nil {
+			fail(w, err.Error())
+			return
+		}
+		reply(w, map[string]any{"ok": true})
+	})
 	icons := core.NewFaviconCache()
 	mux.HandleFunc(prefix+"/api/icon", func(w http.ResponseWriter, r *http.Request) {
 		site := r.URL.Query().Get("u")

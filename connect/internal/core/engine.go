@@ -35,6 +35,8 @@ type ServerStatus struct {
 	Projects []SharedProject `json:"projects"`
 	Hosts    []string        `json:"hosts"`
 	LastSeen time.Time       `json:"lastSeen"`
+	// Acesso remoto do Mac, para o painel conferir se os dois estão na mesma conta.
+	Remote *RemoteInfo `json:"remote,omitempty"`
 }
 
 type Status struct {
@@ -53,6 +55,8 @@ type Status struct {
 	Version string `json:"version,omitempty"`
 	// Última procura de versão nova feita pelo serviço, para o painel mostrar.
 	Update *UpdateStatus `json:"update,omitempty"`
+	// Acesso de fora da rede. nil quando esta versão não tem.
+	Remote *RemoteStatus `json:"remote,omitempty"`
 }
 
 type UpdateStatus struct {
@@ -78,6 +82,8 @@ type Engine struct {
 	Forward *Forwarder
 	// DNS local dos curingas (*.cartilha.lab). nil nos testes que não precisam.
 	DNS *DNSServer
+	// Acesso de fora da rede. nil nos testes que não precisam.
+	Remote Remote
 	// Falhas seguidas antes de tirar os nomes do hosts (evita piscar num soluço do Wi-Fi).
 	GraceMisses int
 	OnChange    func(Status)
@@ -85,10 +91,13 @@ type Engine struct {
 	mu       sync.Mutex
 	inactive bool
 	state    *State
-	status   Status
 	misses   map[string]int
 	lastSee  map[string]time.Time
 	found    []Found
+
+	// Trava própria: a tela lê a situação sem esperar uma procura em andamento.
+	statusMu sync.Mutex
+	status   Status
 }
 
 func (e *Engine) load() error {
@@ -109,9 +118,19 @@ func (e *Engine) load() error {
 }
 
 func (e *Engine) Status() Status {
-	e.mu.Lock()
-	defer e.mu.Unlock()
+	e.statusMu.Lock()
+	defer e.statusMu.Unlock()
 	return e.status
+}
+
+func (e *Engine) setStatus(st Status) Status {
+	e.statusMu.Lock()
+	e.status = st
+	e.statusMu.Unlock()
+	if e.OnChange != nil {
+		e.OnChange(st)
+	}
+	return st
 }
 
 // Sync procura os Macs, pede as listas e atualiza o hosts. Roda a cada 30 s e quando algo muda.
@@ -119,10 +138,11 @@ func (e *Engine) Sync(ctx context.Context) Status {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if err := e.load(); err != nil {
-		e.status.Problem = "Não deu para ler a configuração: " + err.Error()
-		e.notify()
-		return e.status
+		st := e.Status()
+		st.Problem = "Não deu para ler a configuração: " + err.Error()
+		return e.setStatus(st)
 	}
+	e.applyRemote()
 	if e.Discover != nil {
 		if found, err := e.Discover(ctx, 3*time.Second); err == nil {
 			e.found = found
@@ -166,8 +186,14 @@ func (e *Engine) Sync(ctx context.Context) Status {
 		default:
 			e.misses[srv.Name]++
 			st.Problem = "O Mac não respondeu nesta rede."
+			if e.remoteReady() {
+				st.Problem = "O Mac não respondeu, nem na rede local nem pelo acesso remoto. Ele está ligado, com o CodeLab aberto?"
+			}
 		}
 		st.Address = srv.Address
+		if srv.Manifest != nil {
+			st.Remote = srv.Manifest.Remote
+		}
 		st.LastSeen = e.lastSee[srv.Name]
 		st.Online = err == nil
 		// Nomes ficam enquanto o Mac responde, ou por poucas tentativas depois que ele some.
@@ -219,7 +245,7 @@ func (e *Engine) Sync(ctx context.Context) Status {
 	if err := e.applyHosts(entries); err != nil {
 		problem = "Não deu para atualizar o arquivo hosts: " + err.Error()
 	}
-	e.status = Status{
+	return e.setStatus(Status{
 		Servers:     statuses,
 		Available:   e.unpairedFound(),
 		Online:      anyOnline,
@@ -228,9 +254,7 @@ func (e *Engine) Sync(ctx context.Context) Status {
 		Paired:      len(e.state.Servers) > 0,
 		ActiveHosts: countValid(entries),
 		Active:      !e.inactive,
-	}
-	e.notify()
-	return e.status
+	})
 }
 
 func countValid(entries []Entry) int {
@@ -241,12 +265,6 @@ func countValid(entries []Entry) int {
 		}
 	}
 	return len(seen)
-}
-
-func (e *Engine) notify() {
-	if e.OnChange != nil {
-		e.OnChange(e.status)
-	}
 }
 
 // candidates: onde tentar achar o Mac, na ordem: Bonjour agora, último IP, nome .local.
@@ -264,6 +282,15 @@ func (e *Engine) candidates(ctx context.Context, srv *Server) []string {
 			}
 			if f.HostName != "" {
 				srv.HostName = f.HostName
+			}
+		}
+	}
+	seenHere := len(list) > 0
+	if !seenHere && e.remoteReady() && srv.Manifest != nil {
+		// Fora da rede do Mac: começa pelo acesso remoto. O IP da rede local pode ser de outro aparelho aqui.
+		for _, ep := range srv.Manifest.Endpoints {
+			if IsTailscale(ep.Address) {
+				add(ep.Address)
 			}
 		}
 	}
@@ -492,6 +519,9 @@ func (e *Engine) SetActive(active bool) bool {
 		if e.DNS != nil {
 			e.DNS.Set(nil)
 		}
+	}
+	if e.load() == nil {
+		e.applyRemote()
 	}
 	return true
 }
