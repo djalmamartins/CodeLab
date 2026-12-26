@@ -1,6 +1,6 @@
 #!/bin/bash
 # Gera o CodeLab Connect para Windows (dist/connect/). Roda no Mac, no Linux ou no Windows (Git Bash),
-# só precisa do Go 1.24+. Sem cgo: compila de qualquer sistema para o Windows.
+# só precisa do Go 1.27+. Sem cgo: compila de qualquer sistema para o Windows.
 #
 #   ./scripts/build-connect.sh            # versão = CodeLab atual
 #   ./scripts/build-connect.sh 1.0.1      # versão escolhida

@@ -25,6 +25,8 @@ type Server struct {
 
 type State struct {
 	Servers []*Server `json:"servers"`
+	// Acesso remoto ligado no painel.
+	Remote bool `json:"remote,omitempty"`
 }
 
 // Store lê e grava o estado num arquivo JSON.

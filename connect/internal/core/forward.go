@@ -1,11 +1,11 @@
 package core
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"net"
 	"sync"
-	"time"
 )
 
 // O Mac publica o Apache em portas altas (47880/47843) porque o Docker Desktop já ocupa as 80/443
@@ -100,26 +100,29 @@ func (f *forward) serve() {
 
 func (f *forward) pipe(client net.Conn) {
 	defer client.Close()
-	server, err := net.DialTimeout("tcp", f.currentTarget(), 5*time.Second)
+	server, err := dial(context.Background(), "tcp", f.currentTarget())
 	if err != nil {
 		return
 	}
 	defer server.Close()
+	Pipe(client, server)
+}
+
+// Pipe copia nos dois sentidos até os dois lados terminarem. Quando um lado para de mandar, o outro é
+// avisado (meia-conexão), seja uma conexão comum ou uma do acesso remoto.
+func Pipe(a, b net.Conn) {
 	done := make(chan struct{}, 2)
-	go func() {
-		io.Copy(server, client)
-		if tcp, ok := server.(*net.TCPConn); ok {
-			tcp.CloseWrite()
+	one := func(to, from net.Conn) {
+		io.Copy(to, from)
+		if half, ok := to.(interface{ CloseWrite() error }); ok {
+			half.CloseWrite()
+		} else {
+			to.Close()
 		}
 		done <- struct{}{}
-	}()
-	go func() {
-		io.Copy(client, server)
-		if tcp, ok := client.(*net.TCPConn); ok {
-			tcp.CloseWrite()
-		}
-		done <- struct{}{}
-	}()
+	}
+	go one(b, a)
+	go one(a, b)
 	<-done
 	<-done
 }

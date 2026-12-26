@@ -120,6 +120,20 @@ public struct LANShareManifest: Codable, Equatable, Sendable {
     /// Cada IP do Mac com as portas publicadas nele (cabo e Wi-Fi têm portas diferentes). O cliente
     /// usa o IP que respondeu a ele.
     public var endpoints: [Endpoint]?
+    /// Acesso remoto ligado: por onde o outro computador entra na mesma rede privada.
+    public var remote: Remote?
+
+    public struct Remote: Codable, Equatable, Sendable {
+        public var address: String?
+        public var network: String?
+        public var controlURL: String?
+
+        public init(address: String?, network: String?, controlURL: String?) {
+            self.address = address
+            self.network = network
+            self.controlURL = controlURL
+        }
+    }
 
     public struct Endpoint: Codable, Equatable, Sendable {
         public var address: String

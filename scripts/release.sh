@@ -19,6 +19,8 @@ VERSION_FILE="Sources/CodeLabCore/Version.swift"
 CURRENT="$(sed -n 's/.*current = "\(.*\)".*/\1/p' "$VERSION_FILE")"
 
 command -v gh >/dev/null || { echo "Instale e faça login no gh: brew install gh && gh auth login"; exit 1; }
+command -v go >/dev/null || [ -x /opt/homebrew/bin/go ] || [ -x /usr/local/go/bin/go ] || [ -x /usr/local/bin/go ] \
+  || { echo "Falta o Go (acesso remoto): brew install go"; exit 1; }
 security find-identity -v -p codesigning 2>/dev/null | grep -q '"CodeLab Local"' \
   || { echo "Falta a identidade \"CodeLab Local\". Rode ./scripts/create-signing-identity.sh"; exit 1; }
 [ "$(git rev-parse --abbrev-ref HEAD)" = "main" ] || { echo "Publique a partir da branch main."; exit 1; }

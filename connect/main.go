@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/djalmamartins/codelab/connect/internal/core"
+	"github.com/djalmamartins/codelab/connect/internal/remote"
 )
 
 // Version é trocada no build (scripts/build-connect.sh).
@@ -61,12 +62,15 @@ func main() {
 
 func newEngine() *core.Engine {
 	host, _ := os.Hostname()
+	node := &remote.Manager{Base: filepath.Join(dataDir(), "remote"), Hostname: remote.CleanHostname(host)}
+	core.UseRemote(node)
 	return &core.Engine{
 		Sys:      platform{},
 		Store:    core.Store{Path: filepath.Join(dataDir(), "state.json")},
 		Device:   host,
 		Discover: core.Discover,
 		Forward:  &core.Forwarder{},
+		Remote:   node,
 	}
 }
 

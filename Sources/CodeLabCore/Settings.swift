@@ -25,7 +25,14 @@ public struct CodeLabSettings: Codable, Equatable, Sendable {
     public var lanHTTPPort: Int?
     public var lanHTTPSPort: Int?
 
+    /// Abrir os projetos liberados de fora da rede (Tailscale embutido). Ausente = desligado.
+    public var remoteAccess: Bool?
+    /// Servidor de coordenação próprio (Headscale). Ausente = Tailscale.
+    public var remoteControlURL: String?
+
     public var isLANSharingEnabled: Bool { lanSharing == true }
+    /// Usa as mesmas portas e os mesmos projetos liberados da rede local, então depende dela ligada.
+    public var isRemoteAccessEnabled: Bool { isLANSharingEnabled && remoteAccess == true }
     public var effectiveLANHTTPPort: Int { lanHTTPPort ?? LANShare.defaultLANHTTPPort }
     public var effectiveLANHTTPSPort: Int { lanHTTPSPort ?? LANShare.defaultLANHTTPSPort }
     public var effectiveLANSharePort: Int { lanSharePort ?? LANShare.defaultPort }

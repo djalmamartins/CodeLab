@@ -54,6 +54,9 @@ final class AppModel {
     var lanServerProblem: String?
     /// O Docker recusou publicar no IP da rede (ex.: opção do Docker Desktop desligada).
     var lanBlocked: String?
+    /// Acesso de fora da rede (auxiliar codelab-remote, dentro do app).
+    private let remoteAccess = RemoteAccess()
+    var remoteStatus = RemoteAccessStatus.off
     var lanAddress: String? { service.lanAddress }
     var lanAddresses: [String] { service.lanAddresses }
 
@@ -114,6 +117,9 @@ final class AppModel {
         // Primeira abertura (ou Mac novo): mostra o que falta instalar.
         if !prerequisites.isComplete { showingPrepareMac = true }
         await restartEnvironmentIfUpdated()
+        remoteAccess.onChange = { [weak self] status in
+            Task { @MainActor in self?.remoteStatus = status }
+        }
         updateLANServer()
         lanForwarder.onProblem = { [weak self] problem in
             Task { @MainActor in self?.lanForwardProblem = problem }
@@ -151,6 +157,48 @@ final class AppModel {
         await update(updated)
     }
 
+    func setRemoteAccess(_ enabled: Bool) {
+        applyRemoteSettings(enabled: enabled, controlURL: settings.remoteControlURL)
+    }
+
+    /// Troca o servidor de coordenação. Devolve false se o endereço não vale.
+    func setRemoteControlURL(_ raw: String) -> Bool {
+        let parsed = RemoteAccess.normalizedControlURL(raw)
+        guard parsed.valid else { return false }
+        applyRemoteSettings(enabled: settings.remoteAccess == true, controlURL: parsed.value)
+        return true
+    }
+
+    private func applyRemoteSettings(enabled: Bool, controlURL: String?) {
+        do {
+            try service.setRemoteAccess(enabled, controlURL: controlURL)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+        settings = service.settings
+        updateRemoteAccess()
+    }
+
+    func logoutRemoteAccess() { remoteAccess.logout() }
+
+    /// Liga ou desliga o auxiliar conforme os Ajustes. Só funciona com o CodeLab aberto, como a rede local.
+    private func updateRemoteAccess() {
+        guard settings.isRemoteAccessEnabled else {
+            remoteAccess.update(nil)
+            return
+        }
+        remoteAccess.update(.init(
+            helper: Self.remoteHelper, directory: service.remoteDirectory,
+            name: Host.current().localizedName ?? "mac", controlURL: settings.remoteControlURL,
+            forwards: service.remoteForwards
+        ))
+    }
+
+    /// Contents/MacOS/codelab-remote (scripts/build-app.sh).
+    private static var remoteHelper: URL {
+        Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/codelab-remote")
+    }
+
     func newPairingCode() {
         lanCode = lanPairing.newCode()
     }
@@ -185,6 +233,7 @@ final class AppModel {
     /// Liga o servidor de pareamento (Bonjour + porta 47801) quando o compartilhamento está ligado.
     func updateLANServer() {
         updateLANForwarder()
+        updateRemoteAccess()
         guard settings.isLANSharingEnabled else {
             lanServer?.stop()
             lanServer = nil
@@ -212,7 +261,7 @@ final class AppModel {
     }
 
     private func lanManifest() async -> LANShareManifest {
-        await service.lanManifest(serverName: Self.lanServerName, registered: registeredHosts)
+        await service.lanManifest(serverName: Self.lanServerName, registered: registeredHosts, remote: remoteStatus)
     }
 
     /// `full: false` é a atualização periódica: só o estado do Docker, sem consultar Keychain e mkcert.
@@ -504,6 +553,8 @@ final class AppModel {
         var newValue = newValue
         newValue.lanSharing = settings.lanSharing
         newValue.lanSharePort = settings.lanSharePort
+        newValue.remoteAccess = settings.remoteAccess
+        newValue.remoteControlURL = settings.remoteControlURL
         do {
             try service.updateSettings(newValue)
             settings = newValue

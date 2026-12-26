@@ -147,21 +147,47 @@ public final class ProjectService: @unchecked Sendable {
     }
 
     /// Lista que vai para os computadores pareados.
-    public func lanManifest(serverName: String, registered: RegisteredHosts) async -> LANShareManifest {
+    /// Com o acesso remoto conectado, o endereço dele (100.x) entra por último, com as mesmas portas.
+    public func lanManifest(serverName: String, registered: RegisteredHosts,
+                            remote: RemoteAccessStatus = .off) async -> LANShareManifest {
         var ca: String?
         if certificates.isAvailable, let root = try? await certificates.caRoot() {
             // Só o certificado público. A chave (rootCA-key.pem) nunca sai do Mac.
             ca = try? String(contentsOf: root.appendingPathComponent("rootCA.pem"), encoding: .utf8)
         }
         let certs = certificates
-        return LANShareManifest.make(
+        var endpoints = lanBinding?.endpoints ?? []
+        if let address = remote.address, remote.state == .running, lanBinding != nil {
+            endpoints.append(.init(address: address, httpPort: settings.effectiveLANHTTPPort, httpsPort: settings.effectiveLANHTTPSPort))
+        }
+        var manifest = LANShareManifest.make(
             server: serverName, address: lanAddress, settings: settings,
             projects: settings.isLANSharingEnabled ? projects : [],
             registered: registered,
             hasCertificate: { certs.hasCertificate(named: $0.name) },
             certificateAuthority: ca,
-            endpoints: lanBinding?.endpoints ?? []
+            endpoints: endpoints
         )
+        if settings.isRemoteAccessEnabled {
+            manifest.remote = .init(address: remote.address, network: remote.network, controlURL: settings.remoteControlURL)
+        }
+        return manifest
+    }
+
+    /// Portas que o acesso remoto repassa: o pareamento e o Apache dos projetos liberados. Mais nada.
+    public var remoteForwards: [Int: Int] {
+        [settings.effectiveLANSharePort: settings.effectiveLANSharePort,
+         settings.effectiveLANHTTPPort: LANShare.internalHTTPPort,
+         settings.effectiveLANHTTPSPort: LANShare.internalHTTPSPort]
+    }
+
+    public var remoteDirectory: URL { paths.supportDirectory.appendingPathComponent("remote", isDirectory: true) }
+
+    public func setRemoteAccess(_ enabled: Bool, controlURL: String?) throws {
+        var updated = settings
+        updated.remoteAccess = enabled ? true : nil
+        updated.remoteControlURL = controlURL
+        try updateSettings(updated)
     }
 
     /// Liga ou desliga o compartilhamento e aplica (Apache e portas do Docker).

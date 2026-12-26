@@ -26,6 +26,8 @@ type Manifest struct {
 	Hosts                []string        `json:"hosts"`
 	Projects             []SharedProject `json:"projects"`
 	CertificateAuthority string          `json:"certificateAuthority,omitempty"`
+	// Acesso remoto ligado no Mac: por onde este computador entra na mesma rede privada.
+	Remote *RemoteInfo `json:"remote,omitempty"`
 }
 
 type Endpoint struct {
@@ -63,6 +65,19 @@ var httpClient = &http.Client{
 	},
 }
 
+// De fora da rede a primeira conexão demora mais (acha o caminho entre os dois roteadores).
+var remoteHTTPClient = &http.Client{
+	Timeout:   15 * time.Second,
+	Transport: &http.Transport{Proxy: nil, DialContext: dial},
+}
+
+func clientFor(address string) *http.Client {
+	if IsTailscale(address) {
+		return remoteHTTPClient
+	}
+	return httpClient
+}
+
 func endpoint(address string, port int, path string) string {
 	return "http://" + net.JoinHostPort(address, strconv.Itoa(port)) + path
 }
@@ -92,7 +107,7 @@ func decode(resp *http.Response, into any) error {
 
 // Hello confere se tem um CodeLab nesse endereço e devolve o nome dele.
 func Hello(address string, port int) (string, error) {
-	resp, err := httpClient.Get(endpoint(address, port, "/v1/hello"))
+	resp, err := clientFor(address).Get(endpoint(address, port, "/v1/hello"))
 	if err != nil {
 		return "", err
 	}
@@ -112,7 +127,7 @@ func Hello(address string, port int) (string, error) {
 // Pair troca o código de 6 dígitos por um token permanente.
 func Pair(address string, port int, code, device string) (token string, manifest Manifest, err error) {
 	body, _ := json.Marshal(map[string]string{"code": code, "device": device})
-	resp, err := httpClient.Post(endpoint(address, port, "/v1/pair"), "application/json", bytes.NewReader(body))
+	resp, err := clientFor(address).Post(endpoint(address, port, "/v1/pair"), "application/json", bytes.NewReader(body))
 	if err != nil {
 		return "", Manifest{}, err
 	}
@@ -136,7 +151,7 @@ func FetchManifest(address string, port int, token string) (Manifest, error) {
 		return Manifest{}, err
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
-	resp, err := httpClient.Do(req)
+	resp, err := clientFor(address).Do(req)
 	if err != nil {
 		return Manifest{}, err
 	}

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/djalmamartins/codelab/connect/internal/core"
+	"github.com/djalmamartins/codelab/connect/internal/remote"
 )
 
 // O serviço (com permissão para mexer no hosts) e o app da bandeja (usuário comum) conversam por
@@ -30,6 +31,13 @@ type Backend interface {
 	Rescan() error
 	InstallUpdate() error
 	Heartbeat(active bool) error
+	// SetRemote liga ou desliga o acesso de fora da rede; logout também tira este computador da conta.
+	SetRemote(on, logout bool) error
+}
+
+type remoteRequest struct {
+	On     bool `json:"on"`
+	Logout bool `json:"logout"`
 }
 
 // MARK: - Lado do serviço
@@ -50,6 +58,7 @@ func (c *controlServer) handler() http.Handler {
 		st := c.engine.Status()
 		st.Version = Version
 		st.Update = lastUpdate.get()
+		st.Remote = c.engine.RemoteStatus()
 		reply(w, st)
 	})
 	mux.HandleFunc("/pair", func(w http.ResponseWriter, r *http.Request) {
@@ -103,6 +112,26 @@ func (c *controlServer) handler() http.Handler {
 		case installUpdateNow <- struct{}{}:
 		default:
 		}
+		reply(w, map[string]bool{"ok": true})
+	})
+	mux.HandleFunc("/remote", func(w http.ResponseWriter, r *http.Request) {
+		var body remoteRequest
+		if !post(w, r, &body) {
+			return
+		}
+		var err error
+		if body.Logout {
+			ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+			defer cancel()
+			err = c.engine.LogoutRemote(ctx)
+		} else {
+			err = c.engine.SetRemote(body.On)
+		}
+		if err != nil {
+			fail(w, err.Error())
+			return
+		}
+		c.wake()
 		reply(w, map[string]bool{"ok": true})
 	})
 	mux.HandleFunc("/heartbeat", func(w http.ResponseWriter, r *http.Request) {
@@ -224,6 +253,9 @@ func runEngine(ctx context.Context, key string) error {
 		default:
 		}
 	}
+	if node, ok := engine.Remote.(*remote.Manager); ok {
+		node.OnRunning = poke // conectou: procura o Mac na hora
+	}
 	ctl := &controlServer{engine: engine, key: key, wake: poke}
 	server := &http.Server{Addr: controlAddr, Handler: ctl.handler(), ReadHeaderTimeout: 5 * time.Second}
 	errs := make(chan error, 1)
@@ -306,6 +338,10 @@ func (c controlClient) Forget(name string) error {
 func (c controlClient) Rescan() error { return c.call("/rescan", struct{}{}, nil) }
 
 func (c controlClient) InstallUpdate() error { return c.call("/update", struct{}{}, nil) }
+
+func (c controlClient) SetRemote(on, logout bool) error {
+	return c.call("/remote", remoteRequest{On: on, Logout: logout}, nil)
+}
 
 func (c controlClient) Heartbeat(active bool) error {
 	return c.call("/heartbeat", map[string]any{"active": active}, nil)

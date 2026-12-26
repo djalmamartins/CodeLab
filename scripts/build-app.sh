@@ -1,6 +1,6 @@
 #!/bin/bash
 # Gera dist/CodeLab.app com o app e a linha de comando (codelab-cli).
-# Requer macOS 26 e Xcode 26 (Swift 6.2).
+# Requer macOS 26, Xcode 26 (Swift 6.2) e Go (brew install go).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -17,6 +17,14 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN/CodeLab" "$APP/Contents/MacOS/CodeLab"
 # Linha de comando junto do app: /Applications/CodeLab.app/Contents/MacOS/codelab-cli
 cp "$BIN/codelab-cli" "$APP/Contents/MacOS/codelab-cli"
+
+# Acesso remoto: auxiliar em Go com o Tailscale embutido (connect/cmd/codelab-remote).
+GO="$(command -v go || true)"
+for candidate in /opt/homebrew/bin/go /usr/local/go/bin/go /usr/local/bin/go; do
+  [ -n "$GO" ] || { [ -x "$candidate" ] && GO="$candidate"; } || true
+done
+[ -n "$GO" ] || { echo "Falta o Go para compilar o acesso remoto: brew install go"; exit 1; }
+(cd connect && CGO_ENABLED=0 "$GO" build -trimpath -ldflags "-s -w" -o "../$APP/Contents/MacOS/codelab-remote" ./cmd/codelab-remote)
 
 # Ambiente Docker vai dentro do app, sem arquivos gerados nem .env.
 rsync -a --exclude '.env' --exclude 'generated/*/*' environment/ "$APP/Contents/Resources/environment/"
@@ -79,10 +87,12 @@ if [ -z "$IDENTITY" ]; then
 fi
 if [ -n "$IDENTITY" ]; then
   codesign --force --options runtime --sign "$IDENTITY" "$APP/Contents/MacOS/codelab-cli"
+  codesign --force --options runtime --sign "$IDENTITY" "$APP/Contents/MacOS/codelab-remote"
   codesign --force --deep --options runtime --sign "$IDENTITY" "$APP"
   echo "Assinado com: $IDENTITY"
 else
   codesign --force --sign - "$APP/Contents/MacOS/codelab-cli"
+  codesign --force --sign - "$APP/Contents/MacOS/codelab-remote"
   codesign --force --deep --sign - "$APP"
   echo "Aviso: assinatura ad-hoc. O macOS vai pedir as permissões de novo a cada build."
   echo "Para evitar, rode uma vez: ./scripts/create-signing-identity.sh"

@@ -100,6 +100,23 @@
     <div id="paired"></div>
   </section>
 
+  <section id="remote-section" hidden>
+    <h2>Acesso remoto</h2>
+    <div class="card">
+      <div class="row">
+        <div class="grow">
+          <b id="remote-title"></b> <span class="pill off" id="remote-pill"></span>
+          <div class="muted" id="remote-detail"></div>
+        </div>
+        <button class="primary" id="remote-login" hidden>Entrar na conta…</button>
+        <button id="remote-toggle">Ligar</button>
+      </div>
+      <p class="note" id="remote-hint" hidden></p>
+      <button class="link-btn" id="remote-logout" style="padding-left:0" hidden>Sair desta conta</button>
+      <p class="error" id="remote-error" hidden></p>
+    </div>
+  </section>
+
   <section>
     <h2 id="network-title">CodeLab na rede</h2>
     <div id="available"></div>
@@ -112,7 +129,7 @@
           <input name="code" class="code" placeholder="000 000" required inputmode="numeric" autocomplete="off">
           <button class="primary">Parear</button>
         </form>
-        <p class="note">O IP aparece no Mac, em Ajustes › Rede local › Endereço deste Mac. Fora de casa, com o Tailscale ligado nos dois, use o endereço 100.x do Mac.</p>
+        <p class="note">O IP aparece no Mac, em Ajustes › Rede local › Endereço deste Mac. Para parear de fora, ligue o acesso remoto nos dois computadores e use o endereço 100.x do Mac.</p>
       </details>
       <p class="error" data-error hidden></p>
     </div>
@@ -149,6 +166,53 @@ document.addEventListener("DOMContentLoaded", () => {
     try { await api("update", {}); } catch (e) { document.getElementById("update-detail").textContent = e.message; }
     ev.target.disabled = false;
     refresh();
+  });
+});
+// Acesso de fora da rede do Mac (Tailscale embutido no serviço).
+let remoteNow = {}, remoteBusy = false;
+function renderRemote(r, servers) {
+  document.getElementById("remote-section").hidden = !r;
+  if (!r) return;
+  remoteNow = r;
+  const macs = servers.map(s => s.remote).filter(Boolean), mac = macs[0];
+  const on = !!r.state;
+  const text = {
+    starting: ["ligando…", "Conectando à rede privada…"],
+    login: ["falta entrar", "Entre com a mesma conta usada no Mac. Só na primeira vez."],
+    approval: ["falta aprovar", "O administrador da conta precisa aprovar este computador no painel do Tailscale."],
+    running: ["ligado", `Conectado${r.network ? ` à conta ${r.network}` : ""}. Os projetos liberados abrem de qualquer lugar.`],
+    error: ["com problema", r.error || "Não deu para conectar."],
+  }[r.state] || ["desligado", "Abra os projetos liberados de qualquer lugar, com conexão criptografada. Não precisa instalar mais nada."];
+  document.getElementById("remote-title").textContent = "Fora da rede do Mac";
+  const pill = document.getElementById("remote-pill");
+  pill.textContent = text[0];
+  pill.className = "pill " + (r.state === "running" ? "on" : r.state === "error" ? "bad" : "off");
+  document.getElementById("remote-detail").textContent = text[1];
+  document.getElementById("remote-login").hidden = !(r.state === "login" && r.authURL);
+  document.getElementById("remote-logout").hidden = r.state !== "running";
+  const toggle = document.getElementById("remote-toggle");
+  toggle.textContent = on ? "Desligar" : "Ligar";
+  toggle.disabled = remoteBusy;
+  const hint = document.getElementById("remote-hint");
+  hint.textContent = !servers.length ? ""
+    : on && !mac ? "Ligue também no Mac: CodeLab › Ajustes › Rede local › Acesso remoto. Depois deixe os dois na mesma rede por um minuto, para este computador guardar o endereço."
+    : r.state === "running" && mac && mac.network && r.network && mac.network !== r.network
+      ? `O Mac está em outra conta (${mac.network}). Saia desta conta e entre com a mesma do Mac.` : "";
+  hint.hidden = !hint.textContent;
+}
+async function setRemote(body) {
+  const box = document.getElementById("remote-error");
+  box.hidden = true; remoteBusy = true;
+  document.getElementById("remote-toggle").disabled = true;
+  try { await api("remote", body); } catch (e) { box.textContent = e.message; box.hidden = false; }
+  remoteBusy = false;
+  refresh();
+}
+document.addEventListener("DOMContentLoaded", () => {
+  document.getElementById("remote-toggle").addEventListener("click", () => setRemote({ on: !remoteNow.state, logout: false }));
+  document.getElementById("remote-login").addEventListener("click", () => api("open", { url: remoteNow.authURL }));
+  document.getElementById("remote-logout").addEventListener("click", () => {
+    if (confirm("Sair desta conta? O acesso remoto desliga neste computador e será preciso entrar de novo.")) setRemote({ on: false, logout: true });
   });
 });
 const bare = url => url.replace(/^https?:\/\//, "").replace(/\/$/, "");
@@ -261,7 +325,7 @@ function render(state) {
   document.getElementById("summary").textContent =
     !st.paired ? "Nenhum Mac pareado ainda." :
     online.length ? `Conectado · ${st.activeHosts} endereços .lab ativos neste computador` :
-    "Fora da rede do CodeLab. Os endereços .lab ficam desligados até o Mac aparecer de novo.";
+    "O Mac não está respondendo. Os endereços .lab ficam desligados até ele aparecer de novo.";
   const problem = document.getElementById("problem");
   problem.hidden = !st.problem; problem.textContent = st.problem || "";
 
@@ -273,7 +337,7 @@ function render(state) {
         el("b", {}, s.name), " ",
         el("span", { class: "pill " + (s.unpaired ? "bad" : s.online ? "on" : "off") },
           s.unpaired ? "removido no Mac" : s.online ? "conectado" : "fora da rede"),
-        el("div", { class: "muted" }, s.address ? `IP ${s.address}` + (/^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(s.address) ? " · pelo Tailscale (fora de casa)" : "") : "")),
+        el("div", { class: "muted" }, s.address ? `IP ${s.address}` + (/^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(s.address) ? " · acesso remoto" : "") : "")),
       el("button", { class: "link-btn", title: "Os endereços .lab deste Mac saem deste computador", onclick: async () => {
         if (!confirm(`Esquecer ${s.name}? Os endereços .lab dele saem deste computador.`)) return;
         await api("forget", { name: s.name }); refresh();
@@ -306,6 +370,7 @@ function render(state) {
       available.replaceChildren(st.paired ? "" : el("p", { class: "note" }, "Procurando… Se demorar, confira se este computador está na mesma rede (Wi-Fi ou cabo) que o Mac."));
     }
   }
+  renderRemote(st.remote, st.servers);
   renderUpdate(st.update, state.version);
   const up = st.update;
   let upText = "";

@@ -38,3 +38,5 @@ jobs:
         run: |
           GOOS=windows GOARCH=amd64 go vet ./...
           CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -ldflags "-H windowsgui" -o /tmp/CodeLabConnect.exe .
+      - name: Compila o acesso remoto para o Mac
+        run: CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -o /tmp/codelab-remote ./cmd/codelab-remote
